@@ -1,0 +1,52 @@
+{
+  "background_color": "#ffffff",
+  "dir": "auto",
+  "display": "standalone",
+  "name": "Bharat Talkies 3d",
+  "orientation": "any",
+  "scope": "/bharat-talkies-3D/",
+  "short_name": "Bharatalkies",
+  "start_url": "/bharat-talkies-3D/",
+  "theme_color": "#1e060b",
+  "icons": [
+    {
+      "src": "https://rishiagarwal067.github.io/Bharat-Talkies3d/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "isSquare": true,
+      "isPng": true,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 192,
+      "is512x512": false,
+      "is256x256": false,
+      "is192x192": true
+    },
+    {
+      "src": "https://rishiagarwal067.github.io/Bharat-Talkies3d/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "isSquare": true,
+      "isPng": true,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 512,
+      "is512x512": true,
+      "is256x256": false,
+      "is192x192": false
+    }
+  ],
+  "id": "/bharat-talkies-3D/",
+  "description": "An interactive 3D cinema experience for Bharat Talkies.",
+  "lang": "en",
+  "display_override": [
+    "window-controls-overlay"
+  ],
+  "categories": [
+    "entertainment",
+    "games"
+  ],
+  "share_target": {
+    "method": "GET"
+  }
+}
