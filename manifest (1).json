@@ -1,0 +1,41 @@
+{
+  "background_color": "#ffffff",
+  "dir": "ltr",
+  "display": "standalone",
+  "name": "Bharat Talkies 3D",
+  "orientation": "any",
+  "scope": "/",
+  "short_name": "rishiagarwal067.github",
+  "start_url": "/",
+  "theme_color": "#d4af37",
+  "icons": [
+    {
+      "src": "https://rishiagarwal067.github.io/bharat-talkies-3D/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "isSquare": true,
+      "isPng": true,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 192,
+      "is512x512": false,
+      "is256x256": false,
+      "is192x192": true
+    },
+    {
+      "src": "https://rishiagarwal067.github.io/bharat-talkies-3D/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "isSquare": true,
+      "isPng": true,
+      "isWebp": false,
+      "isJpg": false,
+      "width": 512,
+      "is512x512": true,
+      "is256x256": false,
+      "is192x192": false
+    }
+  ],
+  "id": "/bharat-talkies-3D/",
+  "description": "Build and manage your own Indian cinema hall in 3D! Upgrade from a 300-seat screen to 4K Boldy, INAX, IMOX, and 5DX theaters across 200 levels."
+}
