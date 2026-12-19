@@ -1,0 +1,2544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1e060b" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <title>Bharat Talkies 3D — Indian Cinema Hall Simulator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg: #140509; --card: #280c14; --card-2: #35111c; --border: rgba(245, 185, 66, 0.28);
+      --gold: #f5b942; --gold-light: #ffe08a; --cream: #fdf3e1; --muted: #cfaeb0;
+      --green: #4ade80; --red: #f87171; --cyan: #38bdf8; --orange: #fb923c; --radius: 14px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: radial-gradient(circle at top, #310d16 0%, #140508 65%, #0c0204 100%);
+      color: var(--cream); font-family: "Inter", system-ui, -apple-system, sans-serif; overflow-x: hidden;
+    }
+    button, input { font-family: inherit; }
+    html, body { overflow: hidden; height: 100dvh; width: 100vw; position: fixed; inset: 0; }
+    .app { position: fixed; inset: 0; width: 100vw; height: 100dvh; overflow: hidden; display: block; padding: 0; max-width: none; }
+
+    /* FULL-SCREEN 3D VIEWPORT */
+    .stage-card { position: fixed; inset: 0; width: 100%; height: 100%; border: none; border-radius: 0; padding: 0; background: #0d0306; box-shadow: none; }
+    .canvas-wrap { position: fixed; inset: 0; width: 100%; height: 100%; border: none; border-radius: 0; }
+    #threeContainer { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+    #threeContainer:active { cursor: grabbing; }
+
+    /* FLOATING TOP HUD BAR (Play Store Tycoon Style) */
+    .topbar {
+      position: fixed; top: 8px; left: 8px; right: 8px; z-index: 15;
+      display: flex; flex-direction: column; gap: 5px;
+      background: rgba(24, 7, 12, 0.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(245, 185, 66, 0.35); border-radius: 13px; padding: 6px 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.5); pointer-events: auto;
+    }
+    .topbar-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .topbar-row::-webkit-scrollbar { display: none; }
+    .brand { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+    .brand-icon {
+      width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #f5b942, #c87b16);
+      color: #240a10; display: grid; place-items: center; font-size: 16px; font-weight: 900; flex-shrink: 0;
+    }
+    .brand-title { font-size: 13px; font-weight: 800; color: var(--gold-light); line-height: 1.05; white-space: nowrap; }
+    .brand-sub { font-size: 10px; color: var(--muted); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .hud-stats { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .pill {
+      display: flex; align-items: center; gap: 3px; background: rgba(0,0,0,0.48);
+      border: 1px solid rgba(255,224,138,0.22); border-radius: 999px; padding: 3px 8px;
+      font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+    .pill.cash { color: #86efac; border-color: rgba(74,222,128,0.38); }
+    .pill.rep { color: #fde047; border-color: rgba(250,204,21,0.35); }
+    .pill.clean { color: #fdba74; border-color: rgba(251,146,60,0.35); }
+    .pill.day { color: #bae6fd; border-color: rgba(56,189,248,0.35); }
+    .xp-bar-row { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+    .lvl-badge { background: linear-gradient(135deg, #f5b942, #d97706); color: #1f070c; font-weight: 900; padding: 2px 8px; border-radius: 999px; font-size: 10px; white-space: nowrap; }
+    .lvl-badge.hard { background: linear-gradient(135deg, #c084fc, #7e22ce); color: #fff; }
+    .xp-track { flex: 1; height: 7px; background: rgba(0,0,0,0.55); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); }
+    .xp-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a855f7, #f5b942); border-radius: 999px; transition: width 0.25s ease-out; }
+    .xp-text { color: var(--muted); font-weight: 700; white-space: nowrap; font-size: 10px; }
+    .icon-btn {
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(245,185,66,0.3); color: var(--cream);
+      border-radius: 8px; width: 28px; height: 28px; display: grid; place-items: center; cursor: pointer; font-size: 13px; flex-shrink: 0;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+
+    /* STATUS & ROOM STRIP BELOW TOPBAR */
+    .hud-subbar {
+      position: fixed; top: 72px; left: 8px; right: 8px; z-index: 12;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; pointer-events: none;
+    }
+    .hud-subbar > * { pointer-events: auto; }
+    .room-hud { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .room-badge {
+      background: rgba(15, 4, 8, 0.82); border: 1px solid var(--gold); color: var(--gold-light);
+      border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+    .phase-badge {
+      padding: 3px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase;
+      background: rgba(245,185,66,0.22); border: 1px solid rgba(245,185,66,0.55); color: var(--gold-light);
+    }
+    .phase-badge.live { background: rgba(239,68,68,0.3); border-color: rgba(248,113,113,0.75); color: #fecaca; }
+    .phase-badge.interval { background: rgba(251,146,60,0.3); border-color: rgba(251,146,60,0.75); color: #fed7aa; }
+    .mini-progress {
+      display: flex; align-items: center; gap: 6px; background: rgba(15,4,8,0.78);
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 3px 9px; font-size: 10px; color: var(--cream);
+    }
+    .progress-track { width: 74px; height: 6px; background: rgba(255,255,255,0.14); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #fde047, #4ade80); transition: width 0.2s linear; }
+
+    /* CAMERA CONTROLS (Top-Right under subbar) */
+    .cam-controls {
+      position: fixed; top: 106px; right: 8px; z-index: 11;
+      display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; max-width: 240px;
+    }
+    .cam-btn {
+      background: rgba(15,4,8,0.72); border: 1px solid rgba(245,185,66,0.32); color: var(--cream);
+      border-radius: 7px; padding: 3px 7px; font-size: 10px; font-weight: 700; cursor: pointer;
+    }
+    .cam-btn.active { background: rgba(245,185,66,0.35); border-color: var(--gold); color: var(--gold-light); }
+
+    .preview-banner {
+      position: fixed; top: 106px; left: 8px; background: rgba(8,25,40,0.9); border: 1px solid var(--cyan);
+      color: #bae6fd; border-radius: 9px; padding: 4px 9px; font-size: 10px; font-weight: 800; z-index: 12; display: none; align-items: center; gap: 6px;
+    }
+    .preview-banner.show { display: flex; }
+
+    /* FLOATING ANALOG VIRTUAL JOYSTICK (Bottom-Left — Play Store Idle Sim Standard) */
+    .joystick-zone {
+      position: fixed; left: 16px; bottom: 16px; z-index: 16;
+      width: 118px; height: 118px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(245,185,66,0.14) 0%, rgba(16,4,8,0.58) 70%);
+      border: 2px solid rgba(245, 185, 66, 0.45);
+      display: grid; place-items: center; touch-action: none;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .joystick-knob {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: linear-gradient(135deg, #ffe08a, #d97706);
+      border: 2px solid #fff7d6;
+      box-shadow: 0 4px 14px rgba(245, 185, 66, 0.55);
+      pointer-events: none; transform: translate(0px, 0px);
+    }
+    .joystick-label {
+      position: absolute; bottom: -16px; font-size: 9px; font-weight: 800; color: rgba(255,224,138,0.75); letter-spacing: 0.5px; text-transform: uppercase; pointer-events: none;
+    }
+
+    /* BOTTOM-CENTER ROOM JUMP & QUICK ACTIONS (Horizontal Dock) */
+    .bottom-dock {
+      position: fixed; left: 146px; right: 146px; bottom: 10px; z-index: 15;
+      display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none;
+    }
+    .bottom-dock > * { pointer-events: auto; }
+    .room-jump-bar {
+      display: flex; gap: 4px; overflow-x: auto; max-width: 100%; padding: 3px 6px;
+      background: rgba(16, 4, 8, 0.72); border: 1px solid rgba(245,185,66,0.28); border-radius: 999px; scrollbar-width: none;
+    }
+    .room-jump-bar::-webkit-scrollbar { display: none; }
+    .jump-btn {
+      background: transparent; border: none; color: var(--cream);
+      border-radius: 999px; padding: 4px 8px; font-size: 10px; font-weight: 800; white-space: nowrap; cursor: pointer;
+    }
+    .jump-btn:hover, .jump-btn:active { background: rgba(245,185,66,0.28); color: var(--gold-light); }
+    .action-strip { display: flex; gap: 5px; flex-wrap: wrap; justify-content: center; }
+
+    /* RIGHT-BOTTOM TYCOON MENU DOCK (Play Store Icon Buttons) */
+    .tycoon-menu {
+      position: fixed; right: 10px; bottom: 12px; z-index: 16;
+      display: grid; grid-template-columns: repeat(2, 58px); gap: 5px;
+    }
+    .nav-btn {
+      background: rgba(28, 9, 15, 0.86); border: 1px solid rgba(245,185,66,0.42); color: var(--cream);
+      font-size: 10px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 1px; padding: 6px 2px; border-radius: 11px; cursor: pointer; position: relative;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    }
+    .nav-btn span.ico { font-size: 16px; line-height: 1.1; }
+    .nav-btn.active { background: linear-gradient(135deg, #f5b942, #c87b16); color: #1f070c; border-color: #fff0b8; }
+    .nav-dot { position: absolute; top: 4px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); display: none; }
+    .nav-dot.show { display: block; }
+
+    .room-action-btn {
+      background: linear-gradient(135deg, #22c55e, #15803d); color: #fff; border: 1px solid #86efac;
+      border-radius: 999px; padding: 5px 12px; font-size: 11px; font-weight: 900; cursor: pointer;
+      display: none; box-shadow: 0 4px 14px rgba(34,197,94,0.45);
+    }
+    .room-action-btn.show { display: inline-flex; align-items: center; gap: 4px; }
+
+    /* SLIDE-OVER TYCOON DRAWER (Opens over right half without leaving 3D game!) */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 25; display: none;
+    }
+    .drawer-backdrop.show { display: block; }
+    .drawer-shell {
+      position: fixed; top: 8px; right: 8px; bottom: 8px; width: min(92vw, 440px); z-index: 26;
+      background: rgba(28, 9, 15, 0.96); backdrop-filter: blur(12px);
+      border: 1px solid var(--gold); border-radius: 16px;
+      box-shadow: -8px 0 36px rgba(0,0,0,0.7);
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    .drawer-shell.show { display: flex; }
+    .drawer-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-bottom: 1px solid rgba(245,185,66,0.25); background: rgba(0,0,0,0.25);
+    }
+    .drawer-head-title { font-size: 14px; font-weight: 800; color: var(--gold-light); }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 10px 12px; }
+
+    .panel { display: none; background: transparent; border: none; padding: 0; box-shadow: none; }
+    .panel.active { display: block; }
+    .panel-title { font-size: 13px; font-weight: 800; color: var(--gold-light); margin: 0 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .grid-cards { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .item-card { background: linear-gradient(160deg, var(--card-2) 0%, #220810 100%); border: 1px solid rgba(245,185,66,0.22); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .item-card.selected { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(245,185,66,0.45); }
+    .item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+    .item-name { font-size: 13px; font-weight: 800; color: var(--cream); line-height: 1.25; }
+    .item-meta { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+    .tag { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; white-space: nowrap; text-transform: uppercase; }
+    .tag-action { background: rgba(249,115,22,0.25); color: #fed7aa; border: 1px solid rgba(251,146,60,0.5); }
+    .tag-romance { background: rgba(244,63,94,0.25); color: #fecdd3; border: 1px solid rgba(251,113,133,0.5); }
+    .tag-comedy { background: rgba(250,204,21,0.22); color: #fef08a; border: 1px solid rgba(250,204,21,0.5); }
+    .tag-horror { background: rgba(20,184,166,0.22); color: #99f6e4; border: 1px solid rgba(45,212,191,0.5); }
+    .tag-family { background: rgba(96,165,250,0.22); color: #bfdbfe; border: 1px solid rgba(96,165,250,0.5); }
+    .tag-5dx { background: rgba(168,85,247,0.28); color: #e9d5ff; border: 1px solid rgba(192,132,252,0.6); }
+
+    .btn {
+      border: 1px solid rgba(245,185,66,0.38); background: linear-gradient(180deg, #4b1724 0%, #320e17 100%);
+      color: var(--cream); border-radius: 10px; padding: 7px 10px; font-size: 11px; font-weight: 800;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 33px; text-align: center;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.95); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(180deg, #ffd166 0%, #d99116 100%); color: #240a10; border-color: #ffe8a3; }
+    .btn-green { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); color: #fff; border-color: #86efac; }
+    .btn-orange { background: linear-gradient(180deg, #fb923c 0%, #c2410c 100%); color: #fff; border-color: #fdba74; }
+    .btn-cyan { background: linear-gradient(180deg, #38bdf8 0%, #0369a1 100%); color: #fff; border-color: #7dd3fc; }
+    .btn-danger { background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%); color: #fff; border-color: #fca5a5; }
+    .btn-sm { min-height: 29px; padding: 4px 9px; font-size: 11px; border-radius: 8px; }
+
+    .price-box { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; background: rgba(0,0,0,0.28); border: 1px solid rgba(255,255,255,0.08); border-radius: 11px; padding: 8px; }
+    .price-col label { display: block; font-size: 10px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    .price-ctrl { display: flex; align-items: center; justify-content: space-between; gap: 3px; background: rgba(0,0,0,0.35); border-radius: 7px; padding: 2px; }
+    .price-ctrl button { width: 24px; height: 24px; border: none; border-radius: 5px; background: rgba(245,185,66,0.25); color: var(--gold-light); font-weight: 900; font-size: 13px; cursor: pointer; }
+    .price-ctrl span { font-size: 11px; font-weight: 800; color: var(--cream); }
+    .order-chip-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 40px; padding: 8px; background: rgba(0,0,0,0.28); border-radius: 10px; border: 1px dashed rgba(245,185,66,0.3); margin-bottom: 10px; }
+    .order-chip { background: linear-gradient(180deg, #4b1d28, #2f1018); border: 1px solid var(--gold); border-radius: 9px; padding: 5px 8px; font-size: 11px; font-weight: 700; color: var(--cream); cursor: pointer; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kpi-box { background: rgba(0,0,0,0.32); border: 1px solid rgba(255,255,255,0.08); border-radius: 11px; padding: 9px; }
+    .kpi-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+    .kpi-val { font-size: 16px; font-weight: 800; margin-top: 2px; color: var(--gold-light); }
+    .log-list { margin-top: 8px; max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+    .log-item { background: rgba(0,0,0,0.28); padding: 6px 9px; border-radius: 8px; border-left: 3px solid var(--gold); color: var(--cream); }
+
+    .fx5dx-bar { position: fixed; left: 146px; right: 146px; top: 106px; display: none; flex-wrap: wrap; gap: 4px; justify-content: center; z-index: 10; pointer-events: none; }
+    .fx5dx-bar.show { display: flex; }
+    .fx-chip { background: rgba(16,6,10,0.82); border: 1px solid rgba(255,255,255,0.16); color: rgba(255,255,255,0.45); border-radius: 999px; padding: 2px 7px; font-size: 9px; font-weight: 800; }
+    .fx-chip.on { color: #fff; border-color: var(--gold); background: rgba(234,88,12,0.72); box-shadow: 0 0 10px rgba(245,185,66,0.45); }
+
+    .float-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 18; }
+    .float-msg { position: absolute; font-size: 14px; font-weight: 900; text-shadow: 0 2px 6px rgba(0,0,0,0.95); animation: floatUp 1.05s ease-out forwards; white-space: nowrap; }
+    @keyframes floatUp { 0% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -46px); } }
+
+    .event-banner {
+      position: fixed; left: 50%; transform: translateX(-50%); top: 112px; width: min(90vw, 430px);
+      background: rgba(29,8,13,0.96); border: 2px solid var(--gold); border-radius: 12px; padding: 10px 12px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.8); display: none; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; z-index: 22;
+    }
+    .event-banner.show { display: flex; }
+    .event-info { flex: 1 1 180px; min-width: 0; }
+    .event-title { font-size: 13px; font-weight: 800; color: var(--gold-light); }
+    .event-desc { font-size: 11px; color: var(--cream); opacity: 0.9; margin-top: 2px; }
+    .event-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    /* PORTRAIT ORIENTATION HINT (Gentle banner encouraging Horizontal Landscape) */
+    .rotate-hint {
+      position: fixed; bottom: 142px; left: 50%; transform: translateX(-50%); z-index: 20;
+      background: rgba(15, 23, 42, 0.92); border: 1px solid var(--cyan); color: #bae6fd;
+      border-radius: 999px; padding: 5px 12px; font-size: 11px; font-weight: 800;
+      display: none; align-items: center; gap: 8px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+    }
+    @media (orientation: portrait) {
+      .rotate-hint.active { display: flex; }
+      .bottom-dock { left: 10px; right: 10px; bottom: 146px; }
+      .joystick-zone { width: 106px; height: 106px; left: 12px; bottom: 14px; }
+    }
+
+    .toast-wrap { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; gap: 5px; pointer-events: none; width: min(88vw, 360px); }
+    .toast { background: rgba(34,10,16,0.96); border: 1px solid var(--gold); color: var(--cream); padding: 7px 11px; border-radius: 10px; font-size: 11px; font-weight: 800; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.55); }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.72); display: none; place-items: center; z-index: 60; padding: 16px; }
+    .modal-backdrop.show { display: grid; }
+    .modal-box { width: min(92vw, 420px); background: linear-gradient(160deg, #35101a 0%, #1d070c 100%); border: 1px solid var(--gold); border-radius: 16px; padding: 16px; box-shadow: 0 18px 48px rgba(0,0,0,0.75); }
+    .modal-box h3 { margin: 0 0 8px; font-size: 16px; color: var(--gold-light); }
+    .modal-row { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .modal-actions { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; margin-bottom: 8px; border-radius: 12px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    }
+    .setting-title { font-size: 13px; font-weight: 800; color: var(--cream); }
+    .setting-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .seg-group { display: flex; gap: 6px; }
+    .seg-btn {
+      padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 800; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); color: var(--cream);
+    }
+    .seg-btn.active {
+      background: linear-gradient(135deg, #f5b942, #e07b24); color: #220b05; border-color: #fde047;
+    }
+    .start-screen { position: fixed; inset: 0; background: radial-gradient(circle at top, #4d1421 0%, #140407 72%); z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
+    .start-card { width: min(92vw, 460px); background: linear-gradient(165deg, rgba(58,16,26,0.96), rgba(22,6,10,0.98)); border: 2px solid var(--gold); border-radius: 18px; padding: 20px 18px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.75); }
+    .start-marquee { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); font-weight: 800; margin-bottom: 5px; }
+    .start-card h1 { margin: 0; font-size: 24px; color: var(--gold-light); }
+    .start-card p { color: var(--muted); font-size: 12px; line-height: 1.4; margin: 8px 0 14px; }
+    .start-name-input { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: rgba(0,0,0,0.4); color: var(--cream); font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 12px; outline: none; }
+    .start-name-input:focus { border-color: var(--gold); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="startScreen" class="start-screen">
+    <div class="start-card">
+      <div class="start-marquee">★ 3D Indian Cinema Tycoon • Lv 1–200 ★</div>
+      <h1>🎬 Bharat Talkies 3D</h1>
+      <p>Start with 1 Classic Screen &amp; 300 seats. Level up fast from Lv 1–50, then conquer the hard Lv 51–200 climb to unlock <strong>4K Boldy Cinema</strong>, <strong>INAX</strong>, <strong>IMOX</strong>, and the 100-seat <strong>5DX Sensory Hall</strong> with scent, fog, dust, wind, lightning, moving seats &amp; vibration!</p>
+      <input id="hallNameInput" class="start-name-input" type="text" maxlength="24" value="Bharat Talkies" placeholder="Name your cinema hall" />
+      <button id="btnStartNew" class="btn btn-gold" style="width:100%; font-size:14px;">🎟️ Enter 3D Cinema Hall</button>
+      <div id="resumeHint" style="margin-top:10px; font-size:11px; color:#86efac;"></div>
+    </div>
+  </div>
+
+  <div id="toastWrap" class="toast-wrap"></div>
+  <div id="modalBackdrop" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 id="modalTitle">Summary</h3>
+      <div id="modalBody"></div>
+      <div id="modalActions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <div class="app">
+    <!-- FULL-SCREEN 3D WORLD -->
+    <section class="stage-card">
+      <div class="canvas-wrap">
+        <div id="threeContainer"></div>
+      </div>
+    </section>
+
+    <!-- TOP FLOATING HUD -->
+    <header class="topbar">
+      <div class="topbar-row">
+        <div class="brand">
+          <div class="brand-icon">🎬</div>
+          <div>
+            <div id="hallNameDisplay" class="brand-title">Bharat Talkies</div>
+            <div class="brand-sub">
+              <span id="activeScreenLabel">S1: Classic Talkies</span>
+              <span>•</span>
+              <span id="seatCapLabel">300 Seats</span>
+              <span>•</span>
+              <span id="idleIncomeLabel" style="color:#86efac;">+₹0/s</span>
+            </div>
+          </div>
+        </div>
+        <div class="hud-stats">
+          <div class="pill cash">₹ <span id="hudCash">3,500</span></div>
+          <div class="pill rep">⭐ <span id="hudRep">3.0</span></div>
+          <div class="pill clean">🧹 <span id="hudClean">100</span>%</div>
+          <div class="pill day">D<span id="hudDay">1</span></div>
+          <button id="btnLandscape" class="icon-btn" title="Fullscreen Horizontal">⛶</button>
+          <button id="btnMute" class="icon-btn" title="Toggle Sound">🔊</button>
+          <button id="btnSettings" class="icon-btn" title="Settings">⚙️</button>
+          <button id="btnReset" class="icon-btn" title="Reset Game">↺</button>
+        </div>
+      </div>
+      <div class="xp-bar-row">
+        <span id="lvlBadge" class="lvl-badge">LV 1 / 200</span>
+        <div class="xp-track"><div id="xpFill" class="xp-fill"></div></div>
+        <span id="xpText" class="xp-text">0 / 78 XP (Easy)</span>
+      </div>
+    </header>
+
+    <!-- SUB-HUD: ROOM, PHASE & SHOW PROGRESS -->
+    <div class="hud-subbar">
+      <div class="room-hud">
+        <div id="roomBadge" class="room-badge">📍 Cinema Entrance</div>
+        <div id="phaseBadge" class="phase-badge">SETUP</div>
+        <button id="btnRoomAction" class="room-action-btn">⚡ Interact</button>
+      </div>
+      <div class="mini-progress">
+        <span id="slotLabel">10:00 AM</span>
+        <div class="progress-track"><div id="showProgressFill" class="progress-fill"></div></div>
+        <span id="moodLabel">😊 85%</span>
+      </div>
+    </div>
+
+    <!-- 3D PREVIEW BANNER -->
+    <div id="previewBanner" class="preview-banner">
+      <span id="previewText">👁️ 3D Tour</span>
+      <button id="btnExitPreview" class="cam-btn active" style="padding:2px 7px;">Return</button>
+    </div>
+
+    <!-- CAMERA & 360 CONTROLS -->
+    <div class="cam-controls">
+      <button class="cam-btn active" data-cam="follow">🚶 3D</button>
+      <button class="cam-btn" data-cam="pov">👁️ POV</button>
+      <button class="cam-btn" data-cam="front">Front</button>
+      <button class="cam-btn" data-cam="back">Back</button>
+      <button class="cam-btn" data-cam="left">Left</button>
+      <button class="cam-btn" data-cam="right">Right</button>
+      <button class="cam-btn" data-cam="up">Up</button>
+      <button class="cam-btn" data-cam="down">Down</button>
+    </div>
+
+    <!-- LIVE 5DX SENSORY EFFECTS BAR -->
+    <div id="fx5dxBar" class="fx5dx-bar">
+      <span id="fx-scent" class="fx-chip">🌸 Scent</span>
+      <span id="fx-fog" class="fx-chip">🌫️ Fog</span>
+      <span id="fx-dust" class="fx-chip">🌪️ Dust</span>
+      <span id="fx-wind" class="fx-chip">💨 Wind</span>
+      <span id="fx-lighting" class="fx-chip">⚡ Lighting</span>
+      <span id="fx-motion" class="fx-chip">🎢 Motion</span>
+      <span id="fx-vibrate" class="fx-chip">📳 Vibrate</span>
+    </div>
+
+    <div id="floatLayer" class="float-layer"></div>
+
+    <!-- LIVE EVENT BANNER -->
+    <div id="eventBanner" class="event-banner">
+      <div class="event-info">
+        <div id="eventTitle" class="event-title">⚠️ Event</div>
+        <div id="eventDesc" class="event-desc">Something happened.</div>
+      </div>
+      <div id="eventActions" class="event-actions"></div>
+    </div>
+
+    <!-- GENTLE HORIZONTAL ROTATE HINT WHEN IN PORTRAIT -->
+    <div id="rotateHint" class="rotate-hint active">
+      <span>📱 Rotate Horizontal for full Idle Sim view</span>
+      <button id="btnDismissRotate" class="cam-btn active">OK</button>
+    </div>
+
+    <!-- LEFT-BOTTOM ANALOG VIRTUAL JOYSTICK (Smooth 360° Movement) -->
+    <div id="joystickZone" class="joystick-zone" aria-label="Move Owner Joystick">
+      <div id="joystickKnob" class="joystick-knob"></div>
+      <div class="joystick-label">Move Owner</div>
+    </div>
+
+    <!-- BOTTOM-CENTER ROOM JUMP & QUICK ACTIONS -->
+    <div class="bottom-dock">
+      <div class="action-strip">
+        <button id="btnPrimary" class="btn btn-gold">🎟️ Open Counter</button>
+        <button id="btnSellTicket" class="btn" disabled>🎫 Sell (<span id="queueCount">0</span>)</button>
+        <button id="btnClean" class="btn" disabled>🧹 Clean (<span id="trashCount">0</span>)</button>
+        <button id="btnHype" class="btn btn-orange" disabled>🎉 Seeti!</button>
+      </div>
+      <div class="room-jump-bar">
+        <button class="jump-btn" data-jump="entrance">🚪 Entrance</button>
+        <button class="jump-btn" data-jump="tickets">🎟️ Tickets</button>
+        <button class="jump-btn" data-jump="canteen">🍿 Canteen</button>
+        <button class="jump-btn" data-jump="screen">🎬 Screen</button>
+        <button class="jump-btn" data-jump="staff">🧑‍💼 Staff</button>
+        <button class="jump-btn" data-jump="owner">👑 My Room</button>
+      </div>
+    </div>
+
+    <!-- RIGHT-BOTTOM PLAY STORE TYCOON MENU BUTTONS -->
+    <nav class="tycoon-menu">
+      <button class="nav-btn" data-tab="movies"><span class="ico">🎞️</span><span>Movies</span><span id="dotMovies" class="nav-dot"></span></button>
+      <button class="nav-btn" data-tab="screens"><span class="ico">🏟️</span><span>Screens</span><span id="dotScreens" class="nav-dot"></span></button>
+      <button class="nav-btn" data-tab="snacks"><span class="ico">🍿</span><span>Snacks</span><span id="dotSnacks" class="nav-dot"></span></button>
+      <button class="nav-btn" data-tab="upgrades"><span class="ico">🛠️</span><span>Upgrade</span></button>
+      <button class="nav-btn" data-tab="hall"><span class="ico">🏛️</span><span>Hall</span></button>
+      <button class="nav-btn" data-tab="stats"><span class="ico">📊</span><span>Stats</span></button>
+    </nav>
+
+    <!-- SLIDE-OVER TYCOON DRAWER -->
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+    <aside id="drawerShell" class="drawer-shell">
+      <div class="drawer-head">
+        <div id="drawerTitle" class="drawer-head-title">🎬 Cinema Manager</div>
+        <button id="btnCloseDrawer" class="icon-btn" title="Close Menu">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div id="screenSwitcher" style="display:flex; gap:5px; overflow-x:auto; padding-bottom:8px; margin-bottom:6px;"></div>
+        <div id="nowPlayingText" style="font-size:11px; color:var(--gold-light); margin-bottom:10px; font-weight:700;"></div>
+
+        <section id="tab-hall" class="panel active">
+          <div class="panel-title"><span>🎥 Live Hall Dashboard</span><span id="showEstLabel" style="font-size:11px; color:var(--muted);">Ready</span></div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-label">Seats Filled</div><div class="kpi-val"><span id="kpiFilled">0</span> / <span id="kpiCap">300</span></div></div>
+            <div class="kpi-box"><div class="kpi-label">Ticket Revenue</div><div class="kpi-val" style="color:#86efac;">₹<span id="kpiTicketRev">0</span></div></div>
+            <div class="kpi-box"><div class="kpi-label">Snack Revenue</div><div class="kpi-val" style="color:#fdba74;">₹<span id="kpiSnackRev">0</span></div></div>
+            <div class="kpi-box"><div class="kpi-label">Format Bonus</div><div class="kpi-val" style="color:#c084fc;"><span id="kpiMult">1.0x</span></div></div>
+          </div>
+          <div style="margin-top:10px; font-size:11px; color:var(--muted); line-height:1.45;">
+            <strong>Idle Simulator Tip:</strong> Glide your 3D Owner onto the glowing floor pads at the <strong>Ticket Counter</strong>, <strong>Canteen</strong>, or <strong>Movie Screen</strong> to auto-sell tickets, auto-serve snacks, and auto-clean!
+          </div>
+        </section>
+
+        <section id="tab-screens" class="panel">
+          <div class="panel-title"><span>🏟️ Screens &amp; Formats</span><span style="font-size:10px; color:var(--muted);">Lv 1–50 Easy • Lv 51–200 Hard</span></div>
+          <div id="screensList" class="grid-cards"></div>
+        </section>
+
+        <section id="tab-movies" class="panel">
+          <div class="panel-title"><span>🎬 Purchased Prints (Free Re-run)</span><span id="ownedCountLabel" style="font-size:11px; color:#86efac;">0 owned</span></div>
+          <div id="ownedMovieList" class="grid-cards" style="margin-bottom:10px;"></div>
+          <div class="panel-title"><span>🎞️ Distributor Prints</span><button id="btnRefreshMovies" class="btn btn-sm">🔄 New Prints (₹200)</button></div>
+          <div id="movieList" class="grid-cards"></div>
+          <div class="price-box">
+            <div class="price-col"><label>Stall</label><div class="price-ctrl"><button data-price="stall" data-delta="-10">−</button><span id="priceStall">₹70</span><button data-price="stall" data-delta="10">+</button></div></div>
+            <div class="price-col"><label>Gold</label><div class="price-ctrl"><button data-price="gold" data-delta="-10">−</button><span id="priceGold">₹110</span><button data-price="gold" data-delta="10">+</button></div></div>
+            <div class="price-col"><label>Balcony</label><div class="price-ctrl"><button data-price="balcony" data-delta="-10">−</button><span id="priceBalcony">₹160</span><button data-price="balcony" data-delta="10">+</button></div></div>
+          </div>
+          <div id="demandHint" style="margin-top:7px; font-size:11px; color:var(--gold-light); text-align:center;"></div>
+        </section>
+
+        <section id="tab-snacks" class="panel">
+          <div class="panel-title"><span>🍿 Interval Snack Orders</span><span id="snackOrderCount" style="font-size:11px; color:#fdba74;">0 waiting</span></div>
+          <div id="orderChipList" class="order-chip-list"><span style="font-size:11px; color:var(--muted);">Stand on the glowing Canteen pad during Interval to auto-serve!</span></div>
+          <div class="panel-title" style="margin-top:6px;"><span>☕ Canteen Menu</span></div>
+          <div id="snackMenuList" class="grid-cards"></div>
+        </section>
+
+        <section id="tab-upgrades" class="panel">
+          <div class="panel-title"><span>🛠️ Theatre Upgrades</span></div>
+          <div id="hallUpgradesList" class="grid-cards"></div>
+          <div class="panel-title" style="margin-top:12px;"><span>🧑‍💼 Hire Staff (Auto-Work + Idle ₹)</span><span id="dailyWageLabel" style="font-size:11px; color:#fca5a5;">₹0 / day</span></div>
+          <div id="staffList" class="grid-cards"></div>
+        </section>
+
+        <section id="tab-stats" class="panel">
+          <div class="panel-title"><span>📊 Owner's Box Office Ledger</span></div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><div class="kpi-label">Lifetime Revenue</div><div class="kpi-val" style="color:#86efac;">₹<span id="statLifetimeRev">0</span></div></div>
+            <div class="kpi-box"><div class="kpi-label">Total Patrons</div><div class="kpi-val"><span id="statPatrons">0</span></div></div>
+            <div class="kpi-box"><div class="kpi-label">Shows Completed</div><div class="kpi-val"><span id="statShows">0</span></div></div>
+            <div class="kpi-box"><div class="kpi-label">Housefulls</div><div class="kpi-val" style="color:#fde047;"><span id="statHousefulls">0</span></div></div>
+          </div>
+          <div class="panel-title" style="margin-top:10px; margin-bottom:4px;"><span>📜 Recent Hall Log</span></div>
+          <div id="logList" class="log-list"></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+      const SAVE_KEY = 'bharat_talkies_3d_save_v2';
+      const MAX_LEVEL = 200;
+
+      const SCREEN_DEFS = [
+        { id: 'classic', num: 1, name: 'Classic Talkies', format: 'Single Screen 2K', reqLevel: 1, cost: 0, seats: 300, rows: 15, cols: 20, priceMult: 1.0, xpMult: 1.0, curved: false, is5DX: false, theme: { wall: 0x350d17, accent: 0xf5b942, seat: 0x8b1e2d, floor: 0x1a080c, screenW: 20, screenH: 9.2 }, desc: 'Your iconic 300-seat single screen Indian cinema hall with red velvet curtains.' },
+        { id: 'boldy4k', num: 2, name: '4K Boldy Cinema', format: '4K Boldy Laser', reqLevel: 50, cost: 22000, seats: 280, rows: 14, cols: 20, priceMult: 1.6, xpMult: 2.0, curved: false, is5DX: false, theme: { wall: 0x260918, accent: 0xffc83d, seat: 0x991b1b, floor: 0x14060d, screenW: 22, screenH: 10.2 }, desc: 'Unlocked at Level 50! Razor-sharp 4K laser projection with booming Boldy acoustics.' },
+        { id: 'inax', num: 3, name: 'INAX Panoramic', format: 'INAX Giant Screen', reqLevel: 85, cost: 68000, seats: 240, rows: 12, cols: 20, priceMult: 2.35, xpMult: 3.4, curved: true, is5DX: false, theme: { wall: 0x0b172a, accent: 0x38bdf8, seat: 0x1d4ed8, floor: 0x080f1c, screenW: 24, screenH: 11.4 }, desc: 'Massive curved INAX wall-to-wall screen with sapphire ambient theatre lighting.' },
+        { id: 'imox', num: 4, name: 'IMOX Grand Dome', format: 'IMOX Ultra Tall', reqLevel: 120, cost: 165000, seats: 200, rows: 10, cols: 20, priceMult: 3.3, xpMult: 5.2, curved: true, is5DX: false, theme: { wall: 0x170e26, accent: 0xfde047, seat: 0x6b21a8, floor: 0x0e0817, screenW: 25, screenH: 12.6 }, desc: 'Towering curved IMOX luxury auditorium with plush royal recliners.' },
+        { id: 'fdx5', num: 5, name: '5DX Sensory Hall', format: '5DX Motion & FX', reqLevel: 150, cost: 350000, seats: 100, rows: 10, cols: 10, priceMult: 5.0, xpMult: 8.0, curved: false, is5DX: true, theme: { wall: 0x190b12, accent: 0xf97316, seat: 0x262626, floor: 0x0d070a, screenW: 21, screenH: 10.0 }, desc: '100 hydraulic motion seats! Syncs Scent, Fog, Dust, Wind, Lighting, Moving Seats & Vibration to every movie scene.' }
+      ];
+
+      const SHOW_SLOTS = [
+        { name: 'Morning Show', time: '10:00 AM', mult: 0.78 },
+        { name: 'Matinee Show', time: '1:30 PM', mult: 0.92 },
+        { name: 'First Show', time: '6:00 PM', mult: 1.15 },
+        { name: 'Second Show', time: '9:30 PM', mult: 1.05 }
+      ];
+
+      const MOVIE_POOL = [
+        { id: 'm1', title: 'Sher-e-Hyderabad', genre: 'Action', tag: 'tag-action', hype: 4.6, fee: 450, color: '#ea580c', desc: 'Desert jeep chase & blasts — heavy dust, wind, lightning, motion & seat vibration.', scenes: [{ name: 'Desert Jeep Chase', bg: ['#7c2d12', '#d97706'], fx: { dust: true, wind: true, motion: true, vibrate: true } }, { name: 'Bridge Explosion!', bg: ['#991b1b', '#f97316'], fx: { dust: true, wind: true, motion: true, vibrate: true, lighting: true, fog: true } }] },
+        { id: 'm2', title: 'Dil Ki Baarish', genre: 'Romance', tag: 'tag-romance', hype: 4.1, fee: 360, color: '#e11d48', desc: 'Monsoon valleys & rose gardens — fragrant scent, mist fog, soft wind & gentle sway.', scenes: [{ name: 'Rose Garden Song', bg: ['#881337', '#f43f5e'], fx: { scent: true, wind: true, motion: true } }, { name: 'Monsoon Thunder', bg: ['#1e3a8a', '#38bdf8'], fx: { scent: true, fog: true, wind: true, lighting: true, motion: true, vibrate: true } }] },
+        { id: 'm3', title: 'Golmaal Colony', genre: 'Comedy', tag: 'tag-comedy', hype: 3.9, fee: 300, color: '#eab308', desc: 'Chaotic wedding scooter chase — wind gusts, festive lights & bumpy seat jolts.', scenes: [{ name: 'Baraat Dance Floor', bg: ['#854d0e', '#facc15'], fx: { scent: true, lighting: true, motion: true, vibrate: true } }, { name: 'Scooter Chaos', bg: ['#b45309', '#fb923c'], fx: { dust: true, wind: true, motion: true, vibrate: true } }] },
+        { id: 'm4', title: 'Raat Ka Raaz', genre: 'Horror', tag: 'tag-horror', hype: 4.0, fee: 320, color: '#0d9488', desc: 'Haunted haveli storm — thick fog, eerie lightning, cold wind & jumpscare rumble.', scenes: [{ name: 'Misty Haveli Gate', bg: ['#042f2e', '#0f766e'], fx: { fog: true, wind: true, lighting: true, vibrate: true } }, { name: 'Midnight Jumpscare!', bg: ['#090d16', '#14b8a6'], fx: { fog: true, wind: true, lighting: true, motion: true, vibrate: true, dust: true } }] },
+        { id: 'm5', title: 'Vande Express', genre: 'Action', tag: 'tag-action', hype: 4.8, fee: 580, color: '#f97316', desc: 'High-speed train rooftop duel — nonstop wind, dust, lightning & seat hydraulics.', scenes: [{ name: 'Train Roof Sprint', bg: ['#1e293b', '#f97316'], fx: { wind: true, dust: true, motion: true, vibrate: true, lighting: true } }, { name: 'Tunnel Blast!', bg: ['#7f1d1d', '#fbbf24'], fx: { fog: true, dust: true, wind: true, lighting: true, motion: true, vibrate: true } }] },
+        { id: 'm6', title: 'KGF Style: Deccan', genre: 'Action', tag: 'tag-action', hype: 5.0, fee: 700, color: '#dc2626', desc: 'Pan-India storm! Triggers ALL 7 5DX effects including dust storms & seismic vibration.', scenes: [{ name: 'Gold Mine Storm', bg: ['#451a03', '#f59e0b'], fx: { dust: true, fog: true, wind: true, lighting: true, motion: true, vibrate: true } }, { name: 'Grand Hero Entry', bg: ['#7f1d1d', '#fde047'], fx: { scent: true, fog: true, dust: true, wind: true, lighting: true, motion: true, vibrate: true } }] },
+        { id: 'm7', title: 'Chai Pe Charcha', genre: 'Family', tag: 'tag-family', hype: 4.2, fee: 340, color: '#3b82f6', desc: 'Diwali reunion drama — warm jasmine scent, festive spark lights & cozy breeze.', scenes: [{ name: 'Diwali Courtyard', bg: ['#1e3a8a', '#f59e0b'], fx: { scent: true, lighting: true, wind: true } }, { name: 'Fireworks Finale', bg: ['#312e81', '#fb7185'], fx: { scent: true, fog: true, lighting: true, vibrate: true, motion: true } }] }
+      ];
+
+      const SNACK_CATALOG = [
+        { id: 'chai', name: 'Cutting Chai', emoji: '☕', price: 35, cost: 10, unlocked: true },
+        { id: 'samosa', name: 'Hot Samosa', emoji: '🥟', price: 50, cost: 15, unlocked: true },
+        { id: 'popcorn', name: 'Masala Popcorn', emoji: '🍿', price: 95, cost: 25, unlockFee: 600 },
+        { id: 'colddrink', name: 'Chilled Cola', emoji: '🥤', price: 70, cost: 20, unlockFee: 950 },
+        { id: 'puff', name: 'Paneer Puff', emoji: '🥐', price: 85, cost: 28, unlockFee: 1600 },
+        { id: 'nachos', name: 'Peri-Peri Nachos', emoji: '🌮', price: 150, cost: 45, unlockFee: 2800 }
+      ];
+
+      const UPGRADE_DEFS = [
+        { id: 'counter', name: 'Ticket Counter Speed', icon: '🎫', levels: [{ label: '1 Window (15/tap)', batch: 15, reqLv: 1, cost: 0 }, { label: '2 Windows (28/tap)', batch: 28, reqLv: 5, cost: 1200 }, { label: 'Online QR Kiosk (45/tap)', batch: 45, reqLv: 15, cost: 3400 }, { label: 'Express Multiplex Gate (75/tap)', batch: 75, reqLv: 35, cost: 8500 }] },
+        { id: 'projector', name: 'Projector Quality', icon: '📽️', levels: [{ label: '35mm Classic Reel', jamChance: 0.42, moodBonus: 0, reqLv: 1, cost: 0 }, { label: 'Digital 2K Xenon', jamChance: 0.25, moodBonus: 6, reqLv: 8, cost: 1600 }, { label: '4K Dual Laser', jamChance: 0.12, moodBonus: 13, reqLv: 28, cost: 5200 }, { label: 'Next-Gen RGB Laser', jamChance: 0.04, moodBonus: 20, reqLv: 65, cost: 18000 }] },
+        { id: 'sound', name: 'Sound System', icon: '🔊', levels: [{ label: 'Mono Horn Speakers', repMult: 1.0, moodBonus: 0, reqLv: 1, cost: 0 }, { label: 'Stereo Theatre Array', repMult: 1.15, moodBonus: 5, reqLv: 6, cost: 1300 }, { label: '7.1 Surround Bass', repMult: 1.3, moodBonus: 11, reqLv: 22, cost: 4200 }, { label: 'Boldy 3D Object Audio', repMult: 1.5, moodBonus: 18, reqLv: 55, cost: 16000 }] },
+        { id: 'cooling', name: 'Cooling & Comfort', icon: '❄️', levels: [{ label: 'Ceiling Fans', moodBonus: 0, overheatChance: 0.38, reqLv: 1, cost: 0 }, { label: 'Desert Coolers', moodBonus: 5, overheatChance: 0.22, reqLv: 10, cost: 1400 }, { label: 'Split AC Units', moodBonus: 12, overheatChance: 0.1, reqLv: 25, cost: 4000 }, { label: 'Central Chill HVAC', moodBonus: 20, overheatChance: 0.02, reqLv: 60, cost: 14500 }] }
+      ];
+
+      const STAFF_DEFS = [
+        { id: 'clerk', name: 'Ticket Clerk', icon: '🎫', desc: 'Auto-sells ticket batches', hireCost: 900, wage: 140 },
+        { id: 'vendor', name: 'Snack Vendor', icon: '🍿', desc: 'Auto-serves interval orders', hireCost: 1100, wage: 160 },
+        { id: 'projectionist', name: 'Projectionist', icon: '📽️', desc: 'Auto-fixes projector jams', hireCost: 1500, wage: 200 },
+        { id: 'cleaner', name: 'Safai Crew', icon: '🧹', desc: 'Auto-sweeps 300-seat hall', hireCost: 1000, wage: 130 }
+      ];
+
+      function xpRequiredForLevel(lv) {
+        if (lv >= MAX_LEVEL) return 0;
+        if (lv < 50) return Math.round(60 + lv * 18);
+        return Math.round(1200 + Math.pow(lv - 49, 1.85) * 42);
+      }
+
+      let audioCtx = null, muted = false;
+      function ensureAudio() {
+        if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      }
+      function playTone(freq, dur = 0.1, type = 'sine', vol = 0.08, slideTo = null) {
+        if (muted || !audioCtx) return;
+        try {
+          const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+          osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + dur);
+        } catch (_) {}
+      }
+      let noiseBuffer = null;
+      function getNoiseBuffer() {
+        if (!audioCtx) return null;
+        if (!noiseBuffer) {
+          const len = audioCtx.sampleRate * 2.0;
+          noiseBuffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        }
+        return noiseBuffer;
+      }
+
+      function playNoiseBurst(dur, filterFreq, q, vol, delay = 0) {
+        if (muted || !audioCtx) return;
+        const buf = getNoiseBuffer(); if (!buf) return;
+        try {
+          const srcNode = audioCtx.createBufferSource();
+          srcNode.buffer = buf;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(filterFreq, audioCtx.currentTime + delay);
+          filter.Q.setValueAtTime(q, audioCtx.currentTime + delay);
+          const gain = audioCtx.createGain();
+          const t0 = audioCtx.currentTime + delay;
+          gain.gain.setValueAtTime(0.001, t0);
+          gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.025, dur * 0.2));
+          gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+          srcNode.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+          srcNode.start(t0); srcNode.stop(t0 + dur + 0.03);
+        } catch (_) {}
+      }
+
+      const sfx = {
+        tap: () => playTone(520, 0.05, 'triangle', 0.08),
+        coin: () => { playTone(880, 0.07, 'sine', 0.1); setTimeout(() => playTone(1320, 0.1, 'sine', 0.1), 50); },
+        ticket: () => playTone(340, 0.06, 'square', 0.06, 210),
+        bell: () => { playTone(1046, 0.22, 'triangle', 0.12); setTimeout(() => playTone(1318, 0.28, 'triangle', 0.12), 160); },
+        // New authentic two-finger Indian cinema Seeti (sharp dual-sweep + air breath + quick trill)
+        whistle: () => {
+          if (muted || !audioCtx) return;
+          try {
+            const t0 = audioCtx.currentTime;
+            // Air breath hiss for realism
+            playNoiseBurst(0.7, 2900, 3.0, 0.12, 0);
+            // Main shrill seeti tone (two-part stadium whistle)
+            const osc = audioCtx.createOscillator(), osc2 = audioCtx.createOscillator(), lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain(), g = audioCtx.createGain();
+            osc.type = 'sine'; osc2.type = 'triangle';
+            osc.frequency.setValueAtTime(1750, t0);
+            osc.frequency.exponentialRampToValueAtTime(3050, t0 + 0.14);
+            osc.frequency.setValueAtTime(2950, t0 + 0.22);
+            osc.frequency.exponentialRampToValueAtTime(2200, t0 + 0.36);
+            osc.frequency.exponentialRampToValueAtTime(3250, t0 + 0.52);
+            osc.frequency.exponentialRampToValueAtTime(2700, t0 + 0.72);
+            osc2.frequency.setValueAtTime(3500, t0);
+            osc2.frequency.exponentialRampToValueAtTime(5900, t0 + 0.52);
+            lfo.frequency.setValueAtTime(34, t0); lfoG.gain.setValueAtTime(110, t0);
+            lfo.connect(lfoG); lfoG.connect(osc.frequency);
+            g.gain.setValueAtTime(0.001, t0);
+            g.gain.linearRampToValueAtTime(0.18, t0 + 0.03);
+            g.gain.setValueAtTime(0.16, t0 + 0.55);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.76);
+            const g2 = audioCtx.createGain(); g2.gain.setValueAtTime(0.04, t0);
+            osc.connect(g); osc2.connect(g2); g2.connect(g); g.connect(audioCtx.destination);
+            osc.start(t0); osc2.start(t0); lfo.start(t0);
+            osc.stop(t0 + 0.78); osc2.stop(t0 + 0.78); lfo.stop(t0 + 0.78);
+          } catch (_) {}
+        },
+        clap: () => {
+          if (muted || !audioCtx) return;
+          for (let i = 0; i < 22; i++) {
+            playNoiseBurst(0.065, 1050 + Math.random() * 1100, 0.9, 0.18 + Math.random() * 0.1, i * 0.048 + Math.random() * 0.03);
+          }
+        },
+        audienceTalk: () => {
+          if (muted || !audioCtx) return;
+          // Audible crowd chatter: warm voice-band murmur + short conversational syllables
+          playNoiseBurst(0.95, 520, 1.1, 0.16, 0);
+          for (let i = 0; i < 6; i++) {
+            const d = i * 0.13 + Math.random() * 0.05;
+            playNoiseBurst(0.16, 420 + Math.random() * 680, 1.8, 0.14, d);
+            setTimeout(() => playTone(165 + Math.random() * 170, 0.11, 'triangle', 0.055, 190 + Math.random() * 140), d * 1000);
+          }
+        },
+        audienceCheer: () => {
+          if (muted || !audioCtx) return;
+          playNoiseBurst(1.15, 880, 0.7, 0.24, 0);
+          playNoiseBurst(0.9, 1550, 0.9, 0.18, 0.1);
+          playTone(360, 0.28, 'sawtooth', 0.06, 740);
+          setTimeout(() => playTone(490, 0.32, 'triangle', 0.075, 960), 100);
+        },
+        cheer: () => { sfx.whistle(); setTimeout(() => sfx.audienceCheer(), 80); setTimeout(() => sfx.clap(), 140); },
+        levelup: () => { [523,659,784,1046].forEach((f,i)=>setTimeout(()=>playTone(f, 0.14 + (i===3?0.12:0), i===3?'sine':'triangle', 0.09), i*90)); },
+        alert: () => { playTone(260, 0.14, 'sawtooth', 0.06); setTimeout(() => playTone(205, 0.18, 'sawtooth', 0.06), 130); },
+        clean: () => playTone(720, 0.08, 'sine', 0.05, 1120),
+        rumble: () => playTone(62, 0.22, 'sawtooth', 0.05, 42),
+        // Audience belly-laugh burst for Comedy movies
+        audienceLaugh: () => {
+          if (muted || !audioCtx) return;
+          for (let v = 0; v < 3; v++) {
+            const baseF = 240 + v * 95 + Math.random() * 55;
+            const startDelay = v * 0.07;
+            for (let k = 0; k < 5; k++) {
+              const d = startDelay + k * 0.12;
+              playNoiseBurst(0.085, 850 + v * 320 + Math.random() * 240, 2.2, 0.14, d);
+              setTimeout(() => playTone(baseF - k * 14, 0.09, 'triangle', 0.075, baseF - k * 24), d * 1000);
+            }
+          }
+        },
+        // Genre-specific movie soundscapes in the hall
+        movieHorror: () => {
+          if (muted || !audioCtx) return;
+          try {
+            const t0 = audioCtx.currentTime;
+            // Eerie haunted drone + ghostly theremin wail
+            const drone = audioCtx.createOscillator(), dg = audioCtx.createGain();
+            drone.type = 'sawtooth'; drone.frequency.setValueAtTime(64, t0); drone.frequency.exponentialRampToValueAtTime(44, t0 + 1.4);
+            const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(210, t0);
+            dg.gain.setValueAtTime(0.001, t0); dg.gain.linearRampToValueAtTime(0.14, t0 + 0.25); dg.gain.exponentialRampToValueAtTime(0.001, t0 + 1.5);
+            drone.connect(lp); lp.connect(dg); dg.connect(audioCtx.destination);
+            drone.start(t0); drone.stop(t0 + 1.55);
+
+            // Creepy ghost wail / screech
+            const wail = audioCtx.createOscillator(), lfo = audioCtx.createOscillator(), lfoG = audioCtx.createGain(), wg = audioCtx.createGain();
+            wail.type = 'sine';
+            wail.frequency.setValueAtTime(760, t0 + 0.12);
+            wail.frequency.exponentialRampToValueAtTime(340, t0 + 1.15);
+            lfo.frequency.setValueAtTime(7.5, t0); lfoG.gain.setValueAtTime(28, t0);
+            lfo.connect(lfoG); lfoG.connect(wail.frequency);
+            wg.gain.setValueAtTime(0.001, t0 + 0.12); wg.gain.linearRampToValueAtTime(0.12, t0 + 0.35); wg.gain.exponentialRampToValueAtTime(0.001, t0 + 1.25);
+            wail.connect(wg); wg.connect(audioCtx.destination);
+            wail.start(t0 + 0.12); lfo.start(t0 + 0.12); wail.stop(t0 + 1.3); lfo.stop(t0 + 1.3);
+
+            // Jumpscare thunder / startled audience gasp
+            if (Math.random() < 0.55) {
+              playNoiseBurst(0.55, 190, 0.7, 0.22, 0.38);
+              setTimeout(() => { playTone(155, 0.26, 'sawtooth', 0.11, 138); playTone(164, 0.26, 'sawtooth', 0.10, 145); }, 380);
+              setTimeout(() => playNoiseBurst(0.32, 1650, 2.5, 0.15, 0), 540);
+            }
+          } catch (_) {}
+        },
+        movieComedy: () => {
+          if (muted || !audioCtx) return;
+          // Playful comic boing / slide whistle + big hall laughter
+          playTone(340, 0.14, 'sine', 0.11, 690);
+          setTimeout(() => playTone(680, 0.12, 'triangle', 0.09, 290), 130);
+          setTimeout(() => sfx.audienceLaugh(), 220);
+        },
+        movieAction: () => {
+          if (muted || !audioCtx) return;
+          // Punchy cinema bass explosion + whoosh + hyped whistle/cheer
+          playTone(135, 0.38, 'sawtooth', 0.16, 32);
+          playNoiseBurst(0.45, 220, 0.65, 0.24, 0);
+          setTimeout(() => { playTone(98, 0.24, 'square', 0.11, 40); playNoiseBurst(0.28, 720, 1.1, 0.16, 0); }, 240);
+          if (Math.random() < 0.5) setTimeout(() => sfx.whistle(), 420);
+        },
+        movieRomance: () => {
+          if (muted || !audioCtx) return;
+          // Lush Bollywood romantic flute/harp arpeggio + warm sigh
+          const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+          notes.forEach((f, i) => setTimeout(() => playTone(f, 0.38, 'sine', 0.085, f * 1.008), i * 135));
+          setTimeout(() => playNoiseBurst(0.6, 520, 1.8, 0.09, 0), 420);
+        },
+        movieFamily: () => {
+          if (muted || !audioCtx) return;
+          // Warm festive melody chimes + audience applause
+          const notes = [587.33, 739.99, 880, 1174.66];
+          notes.forEach((f, i) => setTimeout(() => playTone(f, 0.28, 'triangle', 0.09), i * 115));
+          if (Math.random() < 0.6) setTimeout(() => sfx.clap(), 360);
+        },
+        playGenre: (genre) => {
+          const g = String(genre || '').toLowerCase();
+          if (g.includes('horror')) sfx.movieHorror();
+          else if (g.includes('comedy')) sfx.movieComedy();
+          else if (g.includes('action')) sfx.movieAction();
+          else if (g.includes('romance')) sfx.movieRomance();
+          else sfx.movieFamily();
+        }
+      };
+
+      function createInitialState(name = 'Bharat Talkies') {
+        return {
+          started: false, hallName: name, level: 1, xp: 0, cash: 3500, rep: 3.0, clean: 100, day: 1, slotIndex: 0, phase: 'SETUP',
+          activeScreenId: 'classic',
+          unlockedScreens: { classic: true, boldy4k: false, inax: false, imox: false, fdx5: false },
+          prices: { stall: 70, gold: 110, balcony: 160 },
+          upgrades: { counter: 0, projector: 0, sound: 0, cooling: 0 },
+          staff: { clerk: false, vendor: false, projectionist: false, cleaner: false },
+          unlockedSnacks: { chai: true, samosa: true, popcorn: false, colddrink: false, puff: false, nachos: false },
+          movieChoices: [], ownedMovies: [], bookedMovie: null, showProgress: 0, exitTimer: 0, queue: 0, seated: 0, targetDemand: 0, trash: 0, mood: 85,
+          ticketRev: 0, snackRev: 0, snackOrders: [], hypeCooldown: 0, activeEvent: null, eventTriggeredThisShow: false,
+          dayTicketRev: 0, daySnackRev: 0, dayFees: 0, dayPatrons: 0, lifetimeRev: 0, totalPatrons: 0, showsCompleted: 0, housefulls: 0,
+          settings: { soundOn: true, quality: '720p' },
+          logs: ['Opened Screen 1 (Classic Talkies, 300 seats). Reach Lv 50 to unlock 4K Boldy Cinema!']
+        };
+      }
+
+      let state = createInitialState();
+      let previewScreenId = null;
+
+      const getScreenDef = id => SCREEN_DEFS.find(s => s.id === id) || SCREEN_DEFS[0];
+      const getOperatingScreen = () => getScreenDef(state.activeScreenId);
+      const getViewedScreen = () => getScreenDef(previewScreenId || state.activeScreenId);
+      const fmt = n => Math.round(n).toLocaleString('en-IN');
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const getDailyWages = () => STAFF_DEFS.reduce((s, x) => s + (state.staff[x.id] ? x.wage : 0), 0);
+
+      function addLog(msg) {
+        state.logs.unshift(`D${state.day} ${SHOW_SLOTS[state.slotIndex].time}: ${msg}`);
+        if (state.logs.length > 24) state.logs.pop();
+      }
+
+      function toast(msg) {
+        const wrap = document.getElementById('toastWrap');
+        const el = document.createElement('div');
+        el.className = 'toast'; el.textContent = msg; wrap.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 2300);
+      }
+
+      function spawnFloat(text, color = '#ffe08a') {
+        const layer = document.getElementById('floatLayer');
+        const el = document.createElement('div');
+        el.className = 'float-msg'; el.textContent = text; el.style.color = color;
+        el.style.left = `${28 + Math.random() * 44}%`; el.style.top = `${34 + Math.random() * 28}%`;
+        layer.appendChild(el); setTimeout(() => el.remove(), 1060);
+      }
+
+      function addXP(rawAmount) {
+        if (state.level >= MAX_LEVEL) return;
+        state.xp += Math.max(1, Math.round(rawAmount * getOperatingScreen().xpMult));
+        let leveledUp = false;
+        while (state.level < MAX_LEVEL) {
+          const req = xpRequiredForLevel(state.level);
+          if (state.xp >= req) {
+            state.xp -= req; state.level++; leveledUp = true;
+            const bonusCash = state.level <= 50 ? 250 + state.level * 20 : 1200 + state.level * 40;
+            state.cash += bonusCash;
+            const unlockedFmt = SCREEN_DEFS.find(s => s.reqLevel === state.level);
+            if (unlockedFmt) {
+              toast(`🎉 LEVEL ${state.level}! NEW FORMAT UNLOCKED: ${unlockedFmt.name}!`);
+              addLog(`Reached Level ${state.level}! ${unlockedFmt.name} is now available to build!`);
+            } else if (state.level === 51) {
+              toast(`🔥 LEVEL 51! Hard progression tier begins — build 4K Boldy Cinema!`);
+            } else {
+              toast(`⭐ LEVEL UP! Lv ${state.level} (+₹${fmt(bonusCash)} bonus)`);
+            }
+          } else break;
+        }
+        if (leveledUp) sfx.levelup();
+      }
+
+      function generateMovieChoices() { state.movieChoices = [...MOVIE_POOL].sort(() => Math.random() - 0.5).slice(0, 4); }
+
+      function getDemandEstimate(movie) {
+        if (!movie) return 0;
+        const scr = getOperatingScreen(), cap = scr.seats;
+        const avgPrice = (state.prices.stall + state.prices.gold + state.prices.balcony) / 3;
+        const fairPrice = (95 + state.rep * 14 + state.upgrades.sound * 12 + state.upgrades.cooling * 12) * scr.priceMult;
+        const priceFactor = clamp(1.26 - (avgPrice - fairPrice) / (155 * scr.priceMult), 0.32, 1.32);
+        return clamp(Math.round(cap * priceFactor * SHOW_SLOTS[state.slotIndex].mult * (0.65 + (movie.hype / 5) * 0.55) * (0.72 + (state.clean / 100) * 0.34) * (0.74 + (state.rep / 5) * 0.44)), Math.round(cap * 0.18), cap);
+      }
+
+      function saveGame() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (_) {} }
+      function loadGame() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return false;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.cash === 'number') {
+            state = Object.assign(createInitialState(parsed.hallName || 'Bharat Talkies'), parsed);
+            if (!Array.isArray(state.ownedMovies)) state.ownedMovies = [];
+            if (!state.settings) state.settings = { soundOn: true, quality: '720p' };
+            muted = !state.settings.soundOn;
+            if (!state.movieChoices || !state.movieChoices.length) generateMovieChoices();
+            return true;
+          }
+        } catch (_) {}
+        return false;
+      }
+
+      function openModal(title, bodyHtml, buttons) {
+        document.getElementById('modalTitle').textContent = title;
+        document.getElementById('modalBody').innerHTML = bodyHtml;
+        const actions = document.getElementById('modalActions');
+        actions.innerHTML = '';
+        buttons.forEach(b => {
+          const btn = document.createElement('button');
+          btn.className = 'btn ' + (b.cls || ''); btn.textContent = b.label;
+          btn.addEventListener('click', () => { sfx.tap(); document.getElementById('modalBackdrop').classList.remove('show'); if (b.onClick) b.onClick(); });
+          actions.appendChild(btn);
+        });
+        document.getElementById('modalBackdrop').classList.add('show');
+      }
+
+      // THREE.JS 3D CINEMA ENGINE
+      let threeReady = false, scene, camera, renderer, hallGroup, screenCanvas, screenCtx, screenTex;
+      let projectorBeam, screenGlowLight, strobeLight, ambientLight, dirLight;
+      let hallCeilingLights = [], hallFixtureMats = [], aisleStripMat = null, hallLightLevel = 1.0;
+      let seatBaseMesh, seatBackMesh, patronHeadMesh, patronBodyMesh;
+      let queueBodyMesh, queueHeadMesh;
+      let seatMeta = [], fxSystems = {};
+      let camMode = 'follow', camYaw = 0, camTargetYaw = 0, camPitch = -0.16, camTargetPitch = -0.16;
+      let pointerDown = false, pointerLastX = 0, pointerLastY = 0, pointerMoved = false;
+      let patronEnterTimes = [];
+
+      // Playable 3D Owner Character state + Smooth Analog Joystick Vector
+      const player = { x: 0, y: 0.05, z: 47.0, facing: 0, walkPhase: 0, speed: 13.5, room: 'Cinema Entrance' };
+      const moveInput = { fwd: false, back: false, left: false, right: false };
+      const joy = { active: false, pointerId: null, x: 0, y: 0 };
+      let ownerGroup = null, ownerParts = null, padMeshes = [], padAutoTimer = 0, idleIncomeTimer = 0;
+      let simTime = 0, screenDrawAccum = 0;
+      let active5DXEffects = { scent: false, fog: false, dust: false, wind: false, lighting: false, motion: false, vibrate: false };
+      const dummyObj = typeof THREE !== 'undefined' ? new THREE.Object3D() : null;
+
+      function createSoftParticleTexture(rgbStr) {
+        const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+        const cx = c.getContext('2d'), g = cx.createRadialGradient(32, 32, 2, 32, 32, 30);
+        g.addColorStop(0, `rgba(${rgbStr},0.95)`); g.addColorStop(0.45, `rgba(${rgbStr},0.45)`); g.addColorStop(1, `rgba(${rgbStr},0)`);
+        cx.fillStyle = g; cx.fillRect(0, 0, 64, 64);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function initThree() {
+        const container = document.getElementById('threeContainer');
+        if (typeof THREE === 'undefined') {
+          container.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#fde047;font-size:13px;padding:16px;text-align:center;">3D Engine unavailable offline.</div>';
+          return;
+        }
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0c0306);
+        scene.fog = new THREE.FogExp2(0x120408, 0.015);
+        const w = container.clientWidth || 640, h = container.clientHeight || 320;
+        camera = new THREE.PerspectiveCamera(54, w / h, 0.2, 140);
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(w, h);
+        container.innerHTML = ''; container.appendChild(renderer.domElement);
+
+        screenCanvas = document.createElement('canvas'); screenCanvas.width = 512; screenCanvas.height = 256;
+        screenCtx = screenCanvas.getContext('2d');
+        screenTex = new THREE.CanvasTexture(screenCanvas); screenTex.minFilter = THREE.LinearFilter;
+
+        ambientLight = new THREE.AmbientLight(0xffeedd, 0.62); scene.add(ambientLight);
+        dirLight = new THREE.DirectionalLight(0xffe4b5, 0.55); dirLight.position.set(0, 18, 12); scene.add(dirLight);
+        screenGlowLight = new THREE.PointLight(0xffb74d, 1.4, 52); screenGlowLight.position.set(0, 6.5, -13); scene.add(screenGlowLight);
+        strobeLight = new THREE.PointLight(0x38bdf8, 0, 60); strobeLight.position.set(0, 12, 2); scene.add(strobeLight);
+
+        hallGroup = new THREE.Group(); scene.add(hallGroup);
+        buildOwnerCharacter3D();
+        build5DXParticleSystems();
+        threeReady = true;
+        applyQualitySettings(false);
+        rebuildHall3D(getViewedScreen().id);
+      }
+
+      function buildOwnerCharacter3D() {
+        ownerGroup = new THREE.Group();
+        const suitMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, roughness: 0.55 });
+        const goldMat = new THREE.MeshLambertMaterial({ color: 0xf5b942, roughness: 0.35, metalness: 0.6 });
+        const skinMat = new THREE.MeshLambertMaterial({ color: 0xe6b07e, roughness: 0.65 });
+        const hairMat = new THREE.MeshLambertMaterial({ color: 0x181210, roughness: 0.85 });
+        const pantMat = new THREE.MeshLambertMaterial({ color: 0x0f172a, roughness: 0.7 });
+
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.82, 0.26), pantMat); legL.position.set(-0.16, 0.41, 0);
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.82, 0.26), pantMat); legR.position.set(0.16, 0.41, 0);
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.86, 0.34), suitMat); torso.position.set(0, 1.25, 0);
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.36), goldMat); tie.position.set(0, 1.24, 0);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.76, 0.22), suitMat); armL.position.set(-0.44, 1.22, 0);
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.76, 0.22), suitMat); armR.position.set(0.44, 1.22, 0);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 12), skinMat); head.position.set(0, 1.94, 0);
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat); hair.position.set(0, 1.97, 0);
+        const crownBadge = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 6, 16), goldMat);
+        crownBadge.rotation.x = Math.PI / 2; crownBadge.position.set(0, 2.38, 0);
+
+        ownerGroup.add(legL, legR, torso, tie, armL, armR, head, hair, crownBadge);
+        ownerParts = { legL, legR, armL, armR, crownBadge };
+        ownerGroup.position.set(player.x, player.y, player.z);
+        scene.add(ownerGroup);
+      }
+
+      function makeSignTexture(text, bg, fg) {
+        const c = document.createElement('canvas'); c.width = 512; c.height = 112;
+        const cx = c.getContext('2d');
+        cx.fillStyle = bg; cx.fillRect(0, 0, 512, 112);
+        cx.strokeStyle = fg; cx.lineWidth = 6; cx.strokeRect(6, 6, 500, 100);
+        cx.fillStyle = fg; cx.font = 'bold 38px Inter, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+        cx.fillText(text, 256, 58);
+        return new THREE.CanvasTexture(c);
+      }
+
+      function addRoomSign(text, x, y, z, rotY, bg = '#240910', fg = '#ffe08a', w = 5.4, h = 1.2) {
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ map: makeSignTexture(text, bg, fg), side: THREE.DoubleSide })
+        );
+        sign.position.set(x, y, z); sign.rotation.y = rotY;
+        hallGroup.add(sign);
+      }
+
+      function makeParticles(count, rgb, size, opacity, additive, bounds) {
+        const geo = new THREE.BufferGeometry(), pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          pos[i*3] = (Math.random() - 0.5) * bounds[0];
+          pos[i*3+1] = bounds[1] + Math.random() * bounds[2];
+          pos[i*3+2] = bounds[3] + Math.random() * bounds[4];
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          size, map: createSoftParticleTexture(rgb), transparent: true, opacity, depthWrite: false,
+          blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
+        });
+        const pts = new THREE.Points(geo, mat); pts.visible = false; scene.add(pts);
+        return pts;
+      }
+
+      function build5DXParticleSystems() {
+        fxSystems = {
+          fog: makeParticles(75, '220,235,255', 5.5, 0.32, false, [26, 0.8, 5.5, -14, 28]),
+          dust: makeParticles(240, '235,175,95', 0.75, 0.75, false, [28, 0.5, 11, -14, 30]),
+          wind: makeParticles(150, '190,240,255', 0.55, 0.8, true, [26, 1.2, 10, -15, 32]),
+          scent: makeParticles(110, '255,155,215', 1.05, 0.72, true, [22, 0.8, 9, -10, 24])
+        };
+      }
+
+      function rebuildHall3D(screenId) {
+        if (!threeReady) return;
+        const def = getScreenDef(screenId);
+        while (hallGroup.children.length > 0) hallGroup.remove(hallGroup.children[0]);
+        hallCeilingLights = [];
+        hallFixtureMats = [];
+
+        const hallW = 30, hallD = 38, hallH = 15.5;
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(hallW, hallD), new THREE.MeshLambertMaterial({ color: def.theme.floor, roughness: 0.9 }));
+        floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 2); hallGroup.add(floor);
+
+        const aisle = new THREE.Mesh(new THREE.PlaneGeometry(2.6, hallD - 6), new THREE.MeshLambertMaterial({ color: def.is5DX ? 0x3b131e : 0x6b0f1e, roughness: 0.85 }));
+        aisle.rotation.x = -Math.PI / 2; aisle.position.set(0, 0.05, 3); hallGroup.add(aisle);
+        // Illuminated floor guide strips along the aisle (glow warmly when hall lights dim!)
+        aisleStripMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.35 });
+        const stripL = new THREE.Mesh(new THREE.PlaneGeometry(0.12, hallD - 8), aisleStripMat); stripL.rotation.x = -Math.PI / 2; stripL.position.set(-1.26, 0.07, 3); hallGroup.add(stripL);
+        const stripR = new THREE.Mesh(new THREE.PlaneGeometry(0.12, hallD - 8), aisleStripMat); stripR.rotation.x = -Math.PI / 2; stripR.position.set(1.26, 0.07, 3); hallGroup.add(stripR);
+
+        const wallMat = new THREE.MeshLambertMaterial({ color: def.theme.wall, roughness: 0.85 });
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.6, hallH, hallD), wallMat); leftWall.position.set(-hallW/2, hallH/2, 2); hallGroup.add(leftWall);
+        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.6, hallH, hallD), wallMat); rightWall.position.set(hallW/2, hallH/2, 2); hallGroup.add(rightWall);
+        const frontWall = new THREE.Mesh(new THREE.BoxGeometry(hallW, hallH, 0.6), wallMat); frontWall.position.set(0, hallH/2, -16.8); hallGroup.add(frontWall);
+        const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(hallW, hallD), new THREE.MeshLambertMaterial({ color: 0x0d0407, roughness: 0.95 }));
+        ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, hallH, 2); hallGroup.add(ceiling);
+
+        // Glowing green EXIT doorway sign above the rear exit door
+        const exitSign = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.58, 0.22), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+        exitSign.position.set(3.0, 4.65, 20.55); hallGroup.add(exitSign);
+
+        // Partition wall between Auditorium and Main Lobby with wide open central archway (|x| < 3.6) so Owner can walk freely between Lobby & Movie Screen!
+        const backWallL = new THREE.Mesh(new THREE.BoxGeometry(11.4, hallH, 0.6), wallMat); backWallL.position.set(-9.3, hallH / 2, 21.0); hallGroup.add(backWallL);
+        const backWallR = new THREE.Mesh(new THREE.BoxGeometry(11.4, hallH, 0.6), wallMat); backWallR.position.set(9.3, hallH / 2, 21.0); hallGroup.add(backWallR);
+        const backWallTop = new THREE.Mesh(new THREE.BoxGeometry(7.2, hallH - 5.2, 0.6), wallMat); backWallTop.position.set(0, 5.2 + (hallH - 5.2) / 2, 21.0); hallGroup.add(backWallTop);
+        const boothWindow = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.8, 0.25), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+        boothWindow.position.set(0, 12.2, 20.6); hallGroup.add(boothWindow);
+
+        addRoomSign(`SCREEN ${def.num}: ${def.name.toUpperCase()}`, 0, 6.1, 21.45, 0, '#2a0b14', '#ffe08a', 6.8, 1.2);
+        const entrySign = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.58, 0.22), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+        entrySign.position.set(-3.0, 4.65, 20.55); hallGroup.add(entrySign);
+
+        // === EXPANDED GRAND HALLWAY / CONCOURSE (X: -24 to +24, Z: 21 to 52) ===
+        const lobbyFloor = new THREE.Mesh(new THREE.PlaneGeometry(48.4, 31.5), new THREE.MeshLambertMaterial({ color: 0x241016, roughness: 0.8 }));
+        lobbyFloor.rotation.x = -Math.PI / 2; lobbyFloor.position.set(0, 0.01, 36.6); hallGroup.add(lobbyFloor);
+        const lobbyCarpet = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 30.8), new THREE.MeshLambertMaterial({ color: 0x881337, roughness: 0.85 }));
+        lobbyCarpet.rotation.x = -Math.PI / 2; lobbyCarpet.position.set(0, 0.04, 36.5); hallGroup.add(lobbyCarpet);
+        const lobbyCeil = new THREE.Mesh(new THREE.PlaneGeometry(48.4, 31.5), new THREE.MeshLambertMaterial({ color: 0x16070c, roughness: 0.95 }));
+        lobbyCeil.rotation.x = Math.PI / 2; lobbyCeil.position.set(0, 11.5, 36.6); hallGroup.add(lobbyCeil);
+        const lobbyLight1 = new THREE.PointLight(0xffdf9e, 1.55, 62); lobbyLight1.position.set(0, 10.5, 37.0); hallGroup.add(lobbyLight1);
+
+        // North Lobby Side Extensions connecting Auditorium Wall (X: ±15) to Wide Hallway Walls (X: ±24)
+        const northExtL = new THREE.Mesh(new THREE.BoxGeometry(9.2, 11.5, 0.6), wallMat); northExtL.position.set(-19.5, 5.75, 21.0); hallGroup.add(northExtL);
+        const northExtR = new THREE.Mesh(new THREE.BoxGeometry(9.2, 11.5, 0.6), wallMat); northExtR.position.set(19.5, 5.75, 21.0); hallGroup.add(northExtR);
+
+        // South Entrance Wall (Z = 52.2) with grand glass doors
+        const entWallL = new THREE.Mesh(new THREE.BoxGeometry(20, 11.5, 0.6), wallMat); entWallL.position.set(-14.2, 5.75, 52.2); hallGroup.add(entWallL);
+        const entWallR = new THREE.Mesh(new THREE.BoxGeometry(20, 11.5, 0.6), wallMat); entWallR.position.set(14.2, 5.75, 52.2); hallGroup.add(entWallR);
+        const entWallT = new THREE.Mesh(new THREE.BoxGeometry(8.6, 5.8, 0.6), wallMat); entWallT.position.set(0, 8.6, 52.2); hallGroup.add(entWallT);
+        const glassDoors = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 5.6), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25, side: THREE.DoubleSide }));
+        glassDoors.position.set(0, 2.8, 51.85); hallGroup.add(glassDoors);
+        addRoomSign('★ CINEMA ENTRANCE ★', 0, 6.9, 51.7, Math.PI, '#3b0f1b', '#fde047', 7.8, 1.3);
+
+        // Hallway West Wall (X = -24) with doorways to Toilets (Z 23..30) and Staff Room (Z 36..42)
+        const lobWLTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.2, 31.4), wallMat); lobWLTop.position.set(-24, 8.4, 36.6); hallGroup.add(lobWLTop);
+        const lobWLPillarMid = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.4, 5.5), wallMat); lobWLPillarMid.position.set(-24, 2.7, 32.8); hallGroup.add(lobWLPillarMid);
+        const lobWLPillarS = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.4, 9.6), wallMat); lobWLPillarS.position.set(-24, 2.7, 47.4); hallGroup.add(lobWLPillarS);
+
+        // Hallway East Wall (X = +24) with doorway to Owner's Room (Z 26..34)
+        const lobWRTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 6.2, 31.4), wallMat); lobWRTop.position.set(24, 8.4, 36.6); hallGroup.add(lobWRTop);
+        const lobWRPillarN = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.4, 4.6), wallMat); lobWRPillarN.position.set(24, 2.7, 23.3); hallGroup.add(lobWRPillarN);
+        const lobWRPillarS = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.4, 17.8), wallMat); lobWRPillarS.position.set(24, 2.7, 43.3); hallGroup.add(lobWRPillarS);
+
+        // Helper: Velvet-Rope Queue Line (Stanchion posts + red ropes + glowing floor lane!)
+        const woodMat = new THREE.MeshLambertMaterial({ color: 0x5c2b16, roughness: 0.6 });
+        const goldTrimMat = new THREE.MeshLambertMaterial({ color: 0xf5b942, roughness: 0.35, metalness: 0.55 });
+        const ropeMat = new THREE.MeshLambertMaterial({ color: 0xdc2626, roughness: 0.5 });
+        function addQueueLane(x1, z1, x2, z2, laneWidth, floorColorHex) {
+          const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+          const ang = Math.atan2(dx, dz);
+          const midX = (x1 + x2) / 2, midZ = (z1 + z2) / 2;
+          const strip = new THREE.Mesh(
+            new THREE.PlaneGeometry(laneWidth, len),
+            new THREE.MeshBasicMaterial({ color: floorColorHex, transparent: true, opacity: 0.22, side: THREE.DoubleSide })
+          );
+          strip.rotation.x = -Math.PI / 2; strip.rotation.z = -ang;
+          strip.position.set(midX, 0.05, midZ);
+          hallGroup.add(strip);
+
+          const perpX = Math.cos(ang) * (laneWidth / 2), perpZ = -Math.sin(ang) * (laneWidth / 2);
+          const posts = Math.max(2, Math.round(len / 2.6) + 1);
+          [-1, 1].forEach(side => {
+            for (let p = 0; p < posts; p++) {
+              const f = p / (posts - 1);
+              const px = x1 + dx * f + perpX * side, pz = z1 + dz * f + perpZ * side;
+              const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.05, 8), goldTrimMat);
+              post.position.set(px, 0.52, pz); hallGroup.add(post);
+              const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), goldTrimMat);
+              knob.position.set(px, 1.06, pz); hallGroup.add(knob);
+            }
+            const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len, 6), ropeMat);
+            rope.position.set(midX + perpX * side, 0.88, midZ + perpZ * side);
+            rope.rotation.x = Math.PI / 2; rope.rotation.z = -ang;
+            hallGroup.add(rope);
+          });
+        }
+
+        // 1. TICKET COUNTER + VELVET-ROPE QUEUE LINE (West Hallway)
+        const tDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.5, 6.8), woodMat); tDesk.position.set(-16.0, 0.75, 41.5); hallGroup.add(tDesk);
+        const tTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.16, 7.0), goldTrimMat); tTop.position.set(-16.0, 1.55, 41.5); hallGroup.add(tTop);
+        const tGlass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.0, 6.4), new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.25 }));
+        tGlass.position.set(-14.9, 2.6, 41.5); hallGroup.add(tGlass);
+        addRoomSign('🎟️ TICKET COUNTER', -15.6, 4.4, 41.5, Math.PI / 2, '#1f0c14', '#86efac', 6.0, 1.15);
+        addQueueLane(-10.5, 41.0, -10.5, 50.2, 2.2, 0x4ade80);
+        addRoomSign('QUEUE LINE ➔', -10.5, 2.6, 50.5, Math.PI, '#052e16', '#86efac', 3.4, 0.72);
+
+        // 2. CANTEEN / SNACK COUNTER + VELVET-ROPE QUEUE LINE (East Hallway)
+        const cDesk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, 7.0), new THREE.MeshLambertMaterial({ color: 0x7c2d12, roughness: 0.6 }));
+        cDesk.position.set(16.0, 0.75, 41.5); hallGroup.add(cDesk);
+        const cTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 7.2), goldTrimMat); cTop.position.set(16.0, 1.55, 41.5); hallGroup.add(cTop);
+        const popBox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 1.1), new THREE.MeshLambertMaterial({ color: 0xfacc15, roughness: 0.3 }));
+        popBox.position.set(16.0, 2.3, 40.0); hallGroup.add(popBox);
+        const chaiUrn = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.1, 12), new THREE.MeshLambertMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.25 }));
+        chaiUrn.position.set(16.0, 2.15, 42.8); hallGroup.add(chaiUrn);
+        addRoomSign('🍿 CANTEEN & CHAI', 15.6, 4.4, 41.5, -Math.PI / 2, '#3b1506', '#fdba74', 6.0, 1.15);
+        addQueueLane(10.5, 41.0, 10.5, 50.2, 2.2, 0xfb923c);
+        addRoomSign('SNACK QUEUE ➔', 10.5, 2.6, 50.5, Math.PI, '#431407', '#fdba74', 3.4, 0.72);
+
+        // 3. TOILETS / WASHROOM + VELVET-ROPE QUEUE LINE (North-West Wing: X -34 to -24, Z 21.5 to 30.5)
+        const toiletFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 9.2), new THREE.MeshLambertMaterial({ color: 0x164e63, roughness: 0.55 }));
+        toiletFloor.rotation.x = -Math.PI / 2; toiletFloor.position.set(-29.0, 0.02, 26.0); hallGroup.add(toiletFloor);
+        const toiletWallMat = new THREE.MeshLambertMaterial({ color: 0x0e7490, roughness: 0.7 });
+        const tWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10, 9.4), toiletWallMat); tWallBack.position.set(-34.2, 5, 26.0); hallGroup.add(tWallBack);
+        const tWallN = new THREE.Mesh(new THREE.BoxGeometry(10.6, 10, 0.6), toiletWallMat); tWallN.position.set(-29.0, 5, 21.3); hallGroup.add(tWallN);
+        const tWallS = new THREE.Mesh(new THREE.BoxGeometry(10.6, 10, 0.6), toiletWallMat); tWallS.position.set(-29.0, 5, 30.7); hallGroup.add(tWallS);
+        const sinkCounter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.2, 5.2), new THREE.MeshLambertMaterial({ color: 0xe2e8f0, roughness: 0.35 }));
+        sinkCounter.position.set(-33.1, 0.6, 26.0); hallGroup.add(sinkCounter);
+        const mirror = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.0), new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide }));
+        mirror.rotation.y = Math.PI / 2; mirror.position.set(-33.8, 2.4, 26.0); hallGroup.add(mirror);
+        // (Mobile 60fps: ambient + lobby light illuminates washroom smoothly)
+        addRoomSign('🚻 TOILETS / WASHROOM', -23.5, 5.4, 26.0, Math.PI / 2, '#083344', '#67e8f9', 5.8, 1.1);
+        addQueueLane(-22.2, 26.0, -14.2, 26.0, 2.0, 0x38bdf8);
+
+        // 4. STAFF ROOM (South-West Wing: X -34 to -24, Z 34 to 44)
+        const staffFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 10.2), new THREE.MeshLambertMaterial({ color: 0x1e293b, roughness: 0.85 }));
+        staffFloor.rotation.x = -Math.PI / 2; staffFloor.position.set(-29.0, 0.02, 39.0); hallGroup.add(staffFloor);
+        const staffWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10, 10.4), new THREE.MeshLambertMaterial({ color: 0x1e3a5f, roughness: 0.85 }));
+        staffWallBack.position.set(-34.2, 5, 39.0); hallGroup.add(staffWallBack);
+        const staffWallN = new THREE.Mesh(new THREE.BoxGeometry(10.6, 10, 0.6), new THREE.MeshLambertMaterial({ color: 0x1e3a5f, roughness: 0.85 }));
+        staffWallN.position.set(-29.0, 5, 33.9); hallGroup.add(staffWallN);
+        const staffWallS = new THREE.Mesh(new THREE.BoxGeometry(10.6, 10, 0.6), new THREE.MeshLambertMaterial({ color: 0x1e3a5f, roughness: 0.85 }));
+        staffWallS.position.set(-29.0, 5, 44.1); hallGroup.add(staffWallS);
+        const locker = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.6, 4.4), new THREE.MeshLambertMaterial({ color: 0x475569, metalness: 0.4, roughness: 0.5 }));
+        locker.position.set(-33.1, 1.8, 39.0); hallGroup.add(locker);
+        const breakTable = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 2.0), woodMat);
+        breakTable.position.set(-29.0, 0.5, 39.0); hallGroup.add(breakTable);
+        addRoomSign('🧑‍💼 STAFF ROOM', -23.5, 5.4, 39.0, Math.PI / 2, '#0f172a', '#7dd3fc', 5.2, 1.1);
+
+        // 5. OWNER / MANAGER ROOM ("MY ROOM" — East Wing: X +24 to +34, Z 24 to 36)
+        const ownerFloor = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 12.2), new THREE.MeshLambertMaterial({ color: 0x3b121e, roughness: 0.75 }));
+        ownerFloor.rotation.x = -Math.PI / 2; ownerFloor.position.set(29.0, 0.02, 30.0); hallGroup.add(ownerFloor);
+        const ownerWallMat = new THREE.MeshLambertMaterial({ color: 0x310b19, roughness: 0.8 });
+        const ownWallBack = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10, 12.4), ownerWallMat); ownWallBack.position.set(34.2, 5, 30.0); hallGroup.add(ownWallBack);
+        const ownWallN = new THREE.Mesh(new THREE.BoxGeometry(10.6, 10, 0.6), ownerWallMat); ownWallN.position.set(29.0, 5, 23.9); hallGroup.add(ownWallN);
+        const ownWallS = new THREE.Mesh(new THREE.BoxGeometry(10.6, 10, 0.6), ownerWallMat); ownWallS.position.set(29.0, 5, 36.1); hallGroup.add(ownWallS);
+        const execDesk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 5.2), woodMat); execDesk.position.set(30.4, 0.68, 30.0); hallGroup.add(execDesk);
+        const execTop = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 5.4), goldTrimMat); execTop.position.set(30.4, 1.4, 30.0); hallGroup.add(execTop);
+        const execChair = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 1.1), new THREE.MeshLambertMaterial({ color: 0x7f1d1d, roughness: 0.6 }));
+        execChair.position.set(32.5, 1.1, 30.0); hallGroup.add(execChair);
+        // (Mobile 60fps: ambient + lobby light illuminates owner cabin smoothly)
+        addRoomSign('👑 OWNER ROOM (MY CABIN)', 23.5, 5.4, 30.0, -Math.PI / 2, '#2e0a16', '#fde047', 6.2, 1.1);
+
+        // === PLAY STORE IDLE SIMULATOR GLOWING FLOOR ACTION PADS ===
+        padMeshes = [];
+        function addActionPad(x, z, colorHex) {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(1.1, 1.65, 24),
+            new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          );
+          ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.08, z);
+          hallGroup.add(ring);
+          padMeshes.push(ring);
+        }
+        addActionPad(-12.8, 41.5, 0x4ade80); // Ticket Counter Auto-Sell Pad (Green)
+        addActionPad(12.8, 41.5, 0xfb923c);  // Canteen Auto-Serve Pad (Orange)
+        addActionPad(0, 16.5, 0xfde047);     // Screen Hall Auto-Clean / Hype Pad (Gold)
+        addActionPad(-27.5, 39.0, 0x38bdf8); // Staff Room Pad (Cyan)
+        addActionPad(27.5, 30.0, 0xf5b942);  // Owner Cabin Pad (Gold)
+
+        const accentMat = new THREE.MeshBasicMaterial({ color: def.theme.accent });
+        const spkBoxMat = new THREE.MeshLambertMaterial({ color: 0x111318, roughness: 0.55, metalness: 0.35 });
+        const spkConeMat = new THREE.MeshLambertMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
+
+        function addWallSpeaker(x, y, z, rotY) {
+          const grp = new THREE.Group();
+          const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 0.75), spkBoxMat);
+          const woofer = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.14, 14), spkConeMat);
+          woofer.rotation.x = Math.PI / 2; woofer.position.set(0, -0.32, 0.36);
+          const tweeter = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.14, 12), spkConeMat);
+          tweeter.rotation.x = Math.PI / 2; tweeter.position.set(0, 0.42, 0.36);
+          const rim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.08, 0.78), accentMat);
+          rim.position.set(0, 0.92, 0);
+          grp.add(cab, woofer, tweeter, rim);
+          grp.position.set(x, y, z);
+          grp.rotation.y = rotY;
+          hallGroup.add(grp);
+        }
+
+        const sconceMat = new THREE.MeshBasicMaterial({ color: 0xffe49e });
+        hallFixtureMats.push(sconceMat);
+        for (let z = -10; z <= 14; z += 6) {
+          const sL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 0.32), sconceMat); sL.position.set(-hallW/2 + 0.35, 7.2, z); hallGroup.add(sL);
+          const sR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 0.32), sconceMat); sR.position.set(hallW/2 - 0.35, 7.2, z); hallGroup.add(sR);
+          // Visible surround wall speakers mounted beside each sconce
+          addWallSpeaker(-hallW/2 + 0.75, 9.6, z + 2.2, Math.PI / 2);
+          addWallSpeaker(hallW/2 - 0.75, 9.6, z + 2.2, -Math.PI / 2);
+        }
+        // Dimmable Auditorium House Ceiling Lights (ON before show, interval & completion; DIMMED during movie)
+        const ceilBulbMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+        hallFixtureMats.push(ceilBulbMat);
+        [-6, 4, 14].forEach((lz, li) => {
+          const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.16, 10), ceilBulbMat);
+          bulb.position.set(0, hallH - 0.15, lz);
+          hallGroup.add(bulb);
+          if (li === 1) {
+            const pl = new THREE.PointLight(0xffdf9e, 1.65, 54);
+            pl.position.set(0, hallH - 1.2, lz);
+            hallGroup.add(pl);
+            hallCeilingLights.push(pl);
+          }
+        });
+        // Rear surround speakers on back wall
+        addWallSpeaker(-8.5, 9.6, 20.2, Math.PI);
+        addWallSpeaker(8.5, 9.6, 20.2, Math.PI);
+
+        const curtMat = new THREE.MeshLambertMaterial({ color: def.is5DX ? 0x2a0f18 : 0x6e0d1d, roughness: 0.9 });
+        const curtL = new THREE.Mesh(new THREE.BoxGeometry(2.6, hallH, 1.2), curtMat); curtL.position.set(-def.theme.screenW/2 - 1.4, hallH/2, -15.8); hallGroup.add(curtL);
+        const curtR = new THREE.Mesh(new THREE.BoxGeometry(2.6, hallH, 1.2), curtMat); curtR.position.set(def.theme.screenW/2 + 1.4, hallH/2, -15.8); hallGroup.add(curtR);
+
+        const screenGeo = def.curved
+          ? new THREE.CylinderGeometry(22, 22, def.theme.screenH, 28, 1, true, Math.PI - 0.56, 1.12)
+          : new THREE.PlaneGeometry(def.theme.screenW, def.theme.screenH);
+        const screenMesh = new THREE.Mesh(screenGeo, new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide }));
+        screenMesh.position.set(0, def.curved ? 7.4 : 7.2, def.curved ? 5.5 : -16.1);
+        hallGroup.add(screenMesh);
+
+        if (!def.curved) {
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(def.theme.screenW + 0.5, def.theme.screenH + 0.5, 0.15), accentMat);
+          frame.position.set(0, 7.2, -16.25); hallGroup.add(frame);
+        }
+
+        projectorBeam = new THREE.Mesh(
+          new THREE.ConeGeometry(8.5, 29, 20, 1, true),
+          new THREE.MeshBasicMaterial({ color: 0xffe8a3, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+        );
+        projectorBeam.rotation.x = Math.PI / 2; projectorBeam.position.set(0, 8.2, -1.5); projectorBeam.visible = false;
+        hallGroup.add(projectorBeam);
+
+        const total = def.seats, rows = def.rows, cols = def.cols;
+        seatMeta = [];
+        seatBaseMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(def.is5DX ? 1.15 : 0.82, def.is5DX ? 0.55 : 0.42, def.is5DX ? 0.95 : 0.72), new THREE.MeshLambertMaterial({ color: def.theme.seat, roughness: 0.75 }), total);
+        seatBackMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(def.is5DX ? 1.12 : 0.8, def.is5DX ? 1.15 : 0.88, 0.22), new THREE.MeshLambertMaterial({ color: def.is5DX ? 0x1e293b : def.theme.seat, roughness: 0.65 }), total);
+        patronHeadMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshLambertMaterial({ color: 0xf1c27d, roughness: 0.7 }), total);
+        patronBodyMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.28, 0.58, 8), new THREE.MeshLambertMaterial({ color: 0xffffff, roughness: 0.75 }), total);
+
+        const shirtColors = [0xf59e0b, 0x38bdf8, 0xfb7185, 0xa78bfa, 0x34d399, 0xfbbf24, 0xf97316, 0x60a5fa];
+        const tmpCol = new THREE.Color();
+        const startZ = -10.5, rowSpacing = def.is5DX ? 2.4 : 1.72, colSpacing = def.is5DX ? 2.15 : 1.16, aisleGap = 3.2;
+        const riserMat = new THREE.MeshLambertMaterial({ color: def.theme.floor, roughness: 0.92 });
+        const sideW = (hallW - 1.2 - aisleGap) / 2;
+        const sideCenter = aisleGap / 2 + sideW / 2;
+
+        let idx = 0;
+        for (let r = 0; r < rows; r++) {
+          const z = startZ + r * rowSpacing, y = 0.35 + r * (def.is5DX ? 0.38 : 0.24);
+          // Split risers into Left & Right seating blocks so the center aisle stays ground-level (fixes going underground!)
+          const riserL = new THREE.Mesh(new THREE.BoxGeometry(sideW, y, rowSpacing * 0.96), riserMat);
+          riserL.position.set(-sideCenter, y / 2, z); hallGroup.add(riserL);
+          const riserR = new THREE.Mesh(new THREE.BoxGeometry(sideW, y, rowSpacing * 0.96), riserMat);
+          riserR.position.set(sideCenter, y / 2, z); hallGroup.add(riserR);
+          for (let c = 0; c < cols; c++) {
+            if (idx >= total) break;
+            const half = cols / 2, x = (c - half + 0.5) * colSpacing + (c < half ? -aisleGap/2 : aisleGap/2);
+            seatMeta.push({ x, y, z, row: r, col: c });
+            tmpCol.setHex(shirtColors[idx % shirtColors.length]);
+            patronBodyMesh.setColorAt(idx, tmpCol);
+            idx++;
+          }
+        }
+        if (patronBodyMesh.instanceColor) patronBodyMesh.instanceColor.needsUpdate = true;
+        hallGroup.add(seatBaseMesh, seatBackMesh, patronHeadMesh, patronBodyMesh);
+
+        // Lobby Queue Customers (Ticket Counter Queue + Canteen Queue + Toilet Queue)
+        const MAX_Q = 48;
+        queueHeadMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.25, 8, 8), new THREE.MeshLambertMaterial({ color: 0xf1c27d, roughness: 0.7 }), MAX_Q);
+        queueBodyMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.23, 0.29, 0.85, 8), new THREE.MeshLambertMaterial({ color: 0xffffff, roughness: 0.75 }), MAX_Q);
+        for (let q = 0; q < MAX_Q; q++) {
+          tmpCol.setHex(shirtColors[(q * 3) % shirtColors.length]);
+          queueBodyMesh.setColorAt(q, tmpCol);
+        }
+        if (queueBodyMesh.instanceColor) queueBodyMesh.instanceColor.needsUpdate = true;
+        hallGroup.add(queueBodyMesh, queueHeadMesh);
+        updateSeatsAndPatrons3D(0);
+      }
+
+      function updateSeatsAndPatrons3D(time) {
+        if (!threeReady || !seatBaseMesh) return;
+        const def = getViewedScreen(), isPreview = !!previewScreenId;
+        const seatedCount = isPreview ? Math.round(def.seats * 0.85) : Math.min(state.seated, def.seats);
+        const is5DXActive = def.is5DX && (isPreview || state.phase === 'SHOW');
+        const motionOn = is5DXActive && active5DXEffects.motion, vibOn = is5DXActive && active5DXEffects.vibrate;
+
+        for (let i = 0; i < seatMeta.length; i++) {
+          const s = seatMeta[i];
+          let pitch = 0, roll = 0, heave = 0, jx = 0, jy = 0;
+          if (motionOn) { pitch = Math.sin(time * 3.1 + s.row * 0.35) * 0.16; roll = Math.cos(time * 2.4 + s.col * 0.25) * 0.12; heave = Math.sin(time * 3.8 + s.row * 0.4) * 0.16; }
+          if (vibOn) { jx = (Math.random() - 0.5) * 0.08; jy = (Math.random() - 0.5) * 0.08; }
+
+          dummyObj.position.set(s.x + jx, s.y + 0.25 + heave + jy, s.z); dummyObj.rotation.set(pitch, 0, roll); dummyObj.scale.set(1, 1, 1); dummyObj.updateMatrix();
+          seatBaseMesh.setMatrixAt(i, dummyObj.matrix);
+
+          dummyObj.position.set(s.x + jx, s.y + 0.72 + heave + jy, s.z + 0.32); dummyObj.updateMatrix();
+          seatBackMesh.setMatrixAt(i, dummyObj.matrix);
+
+          if (i < seatedCount) {
+            if (!isPreview && state.phase === 'EXITING') {
+              const delay = (def.rows - 1 - s.row) * 0.14 + Math.abs(s.x) * 0.05;
+              const tExit = Math.max(0, state.exitTimer - delay);
+              const standUp = Math.min(1, tExit / 0.55);
+              let px = s.x, py = s.y + 0.72 + standUp * 0.36, pz = s.z + 0.02;
+              if (tExit > 0.55) {
+                const walkT = tExit - 0.55;
+                const sideTime = Math.abs(s.x) / 6.5;
+                if (walkT < sideTime) {
+                  const frac = walkT / Math.max(0.01, sideTime);
+                  px = s.x * (1 - frac);
+                  py += Math.abs(Math.sin(walkT * 11 + i)) * 0.12;
+                } else {
+                  px = (i % 3 - 1) * 0.45;
+                  const aisleT = walkT - sideTime;
+                  pz = s.z + aisleT * 7.8;
+                  py = Math.max(0.95, s.y + 1.08 + aisleT * 0.85) + Math.abs(Math.sin(aisleT * 12 + i)) * 0.14;
+                }
+              }
+              if (pz > 20.2) {
+                dummyObj.scale.set(0, 0, 0); dummyObj.updateMatrix();
+                patronBodyMesh.setMatrixAt(i, dummyObj.matrix); patronHeadMesh.setMatrixAt(i, dummyObj.matrix);
+              } else {
+                dummyObj.rotation.set(0, 0, 0); dummyObj.scale.set(1, 1, 1);
+                dummyObj.position.set(px, py, pz); dummyObj.updateMatrix();
+                patronBodyMesh.setMatrixAt(i, dummyObj.matrix);
+                dummyObj.position.set(px, py + 0.46, pz); dummyObj.updateMatrix();
+                patronHeadMesh.setMatrixAt(i, dummyObj.matrix);
+              }
+            } else {
+              const enterStart = patronEnterTimes[i];
+              let entered = true;
+              if (!isPreview && enterStart !== undefined) {
+                const tIn = Math.max(0, time - enterStart);
+                // Stage 1: Walk from Ticket Counter (-10.5, 41.0) across Grand Hallway to Screen Archway (-0.8, 21.0)
+                const lobbyDur = 2.6;
+                // Stage 2: Walk down ground-level central aisle (21.0 -> s.z)
+                const aisleDist = Math.max(0.5, 21.0 - s.z);
+                const aisleDur = aisleDist / 9.5;
+                // Stage 3: Step up sideways into row & sit down
+                const rowDur = Math.abs(s.x) / 6.8;
+                const sitDur = 0.32;
+                const totalIn = lobbyDur + aisleDur + rowDur + sitDur;
+                if (tIn < totalIn) {
+                  entered = false;
+                  let px = -10.5, py = 0.85, pz = 41.0;
+                  if (tIn < lobbyDur) {
+                    const f = tIn / lobbyDur;
+                    px = -10.5 + (0.0 + (i % 3 - 1) * 0.45 - (-10.5)) * f;
+                    pz = 41.0 - 20.0 * f;
+                    py = 0.85 + Math.abs(Math.sin(tIn * 11 + i)) * 0.14;
+                  } else if (tIn < lobbyDur + aisleDur) {
+                    const f = (tIn - lobbyDur) / aisleDur;
+                    px = (i % 3 - 1) * 0.42;
+                    pz = 21.0 - aisleDist * f;
+                    py = 0.85 + Math.abs(Math.sin(tIn * 12 + i)) * 0.14;
+                  } else if (tIn < lobbyDur + aisleDur + rowDur) {
+                    const f = (tIn - lobbyDur - aisleDur) / Math.max(0.01, rowDur);
+                    px = s.x * f;
+                    pz = s.z + 0.02;
+                    py = (0.85 * (1 - f) + (s.y + 1.02) * f) + Math.abs(Math.sin(tIn * 12 + i)) * 0.12;
+                  } else {
+                    const f = (tIn - lobbyDur - aisleDur - rowDur) / sitDur;
+                    px = s.x;
+                    pz = s.z + 0.02;
+                    py = s.y + 1.02 - f * 0.30;
+                  }
+                  dummyObj.rotation.set(0, 0, 0); dummyObj.scale.set(1, 1, 1);
+                  dummyObj.position.set(px, py, pz); dummyObj.updateMatrix();
+                  patronBodyMesh.setMatrixAt(i, dummyObj.matrix);
+                  dummyObj.position.set(px, py + 0.46, pz); dummyObj.updateMatrix();
+                  patronHeadMesh.setMatrixAt(i, dummyObj.matrix);
+                }
+              }
+              if (entered) {
+                const bob = (state.phase === 'SHOW' || isPreview) ? Math.sin(time * 5 + i) * 0.04 : 0;
+                dummyObj.position.set(s.x + jx, s.y + 0.72 + heave + jy + bob, s.z + 0.02); dummyObj.updateMatrix();
+                patronBodyMesh.setMatrixAt(i, dummyObj.matrix);
+                dummyObj.position.set(s.x + jx, s.y + 1.18 + heave + jy + bob, s.z + 0.02); dummyObj.updateMatrix();
+                patronHeadMesh.setMatrixAt(i, dummyObj.matrix);
+              }
+            }
+          } else {
+            dummyObj.scale.set(0, 0, 0); dummyObj.updateMatrix();
+            patronBodyMesh.setMatrixAt(i, dummyObj.matrix); patronHeadMesh.setMatrixAt(i, dummyObj.matrix);
+          }
+        }
+        seatBaseMesh.instanceMatrix.needsUpdate = true; seatBackMesh.instanceMatrix.needsUpdate = true;
+        patronBodyMesh.instanceMatrix.needsUpdate = true; patronHeadMesh.instanceMatrix.needsUpdate = true;
+
+        // Render animated 3D customer queues in the Grand Hallway (Ticket Counter, Canteen, Toilet)
+        if (queueBodyMesh && queueHeadMesh) {
+          let qIdx = 0;
+          const MAX_Q = 48;
+          function placeQueuePerson(x, z, idx) {
+            if (qIdx >= MAX_Q) return;
+            const bob = Math.abs(Math.sin(time * 3.5 + idx * 1.1)) * 0.07;
+            dummyObj.rotation.set(0, 0, 0); dummyObj.scale.set(1, 1, 1);
+            dummyObj.position.set(x, 0.85 + bob, z); dummyObj.updateMatrix();
+            queueBodyMesh.setMatrixAt(qIdx, dummyObj.matrix);
+            dummyObj.position.set(x, 1.38 + bob, z); dummyObj.updateMatrix();
+            queueHeadMesh.setMatrixAt(qIdx, dummyObj.matrix);
+            qIdx++;
+          }
+          // 1) Ticket Counter Queue Line (Customers line up here BEFORE buying tickets!)
+          const ticketQ = (!isPreview && state.phase === 'RUSH') ? Math.min(18, Math.max(0, state.queue)) : 0;
+          for (let k = 0; k < ticketQ; k++) {
+            placeQueuePerson(-10.5 + Math.sin(k * 1.7) * 0.18, 41.3 + k * 0.88, k);
+          }
+          // 2) Canteen Queue Line (Customers line up for snacks during Interval & Rush)
+          const canteenQ = !isPreview ? (state.snackOrders.length > 0 ? Math.min(14, state.snackOrders.length + 2) : (state.phase === 'RUSH' && state.seated > 0 ? Math.min(5, Math.ceil(state.seated / 30)) : 0)) : 3;
+          for (let k = 0; k < canteenQ; k++) {
+            placeQueuePerson(10.5 + Math.cos(k * 1.5) * 0.18, 41.3 + k * 0.92, k + 20);
+          }
+          // 3) Toilet Queue Line (Customers line up outside Washroom during Interval, Exit & Rush)
+          const toiletQ = !isPreview ? (state.phase === 'INTERVAL' ? 7 : state.phase === 'EXITING' ? 6 : state.phase === 'RUSH' ? 4 : 0) : 2;
+          for (let k = 0; k < toiletQ; k++) {
+            placeQueuePerson(-21.6 + k * 0.95, 26.0 + Math.sin(k * 1.3) * 0.18, k + 35);
+          }
+          for (; qIdx < MAX_Q; qIdx++) {
+            dummyObj.scale.set(0, 0, 0); dummyObj.updateMatrix();
+            queueBodyMesh.setMatrixAt(qIdx, dummyObj.matrix);
+            queueHeadMesh.setMatrixAt(qIdx, dummyObj.matrix);
+          }
+          queueBodyMesh.instanceMatrix.needsUpdate = true;
+          queueHeadMesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+
+      function drawMovieScreenTexture(time) {
+        if (!screenCtx) return;
+        const w = screenCanvas.width, h = screenCanvas.height, scScale = w / 512, def = getViewedScreen(), isPreview = !!previewScreenId;
+        screenCtx.save();
+        screenCtx.scale(scScale, scScale);
+        const vw = 512, vh = 256;
+        const playing = isPreview || state.phase === 'SHOW', jammed = !isPreview && state.activeEvent && state.activeEvent.id === 'jam';
+
+        if (playing) {
+          const movie = isPreview ? MOVIE_POOL[5] : (state.bookedMovie || MOVIE_POOL[0]);
+          const sc = movie.scenes[Math.floor(time / 5.5) % movie.scenes.length];
+          if (def.is5DX) active5DXEffects = Object.assign({ scent: false, fog: false, dust: false, wind: false, lighting: false, motion: false, vibrate: false }, sc.fx);
+
+          const g = screenCtx.createLinearGradient(0, 0, vw, vh);
+          g.addColorStop(0, jammed ? '#111' : sc.bg[0]); g.addColorStop(1, jammed ? '#222' : sc.bg[1]);
+          screenCtx.fillStyle = g; screenCtx.fillRect(0, 0, vw, vh);
+
+          if (!jammed) {
+            for (let i = 0; i < 8; i++) {
+              screenCtx.fillStyle = 'rgba(255,255,255,0.2)';
+              screenCtx.beginPath(); screenCtx.arc(((time * (65 + i * 18) + i * 73) % (vw + 60)) - 30, vh * 0.5 + Math.sin(time * 2.5 + i) * 70, 14 + (i % 3) * 10, 0, Math.PI * 2); screenCtx.fill();
+            }
+            screenCtx.fillStyle = 'rgba(255,250,230,0.95)'; screenCtx.font = 'bold 28px Inter, sans-serif'; screenCtx.textAlign = 'center';
+            screenCtx.fillText(movie.title.toUpperCase(), vw / 2, vh * 0.42);
+            screenCtx.font = 'bold 17px Inter, sans-serif'; screenCtx.fillStyle = '#fde047';
+            screenCtx.fillText(`SCENE: ${sc.name.toUpperCase()}`, vw / 2, vh * 0.60);
+            screenCtx.font = 'bold 13px Inter, sans-serif'; screenCtx.fillStyle = 'rgba(255,255,255,0.85)';
+            screenCtx.fillText(`${movie.genre.toUpperCase()} • ${def.format} • ${def.seats} SEATS`, vw / 2, vh * 0.78);
+          } else {
+            screenCtx.fillStyle = '#f87171'; screenCtx.font = 'bold 34px Inter, sans-serif'; screenCtx.textAlign = 'center';
+            screenCtx.fillText('⚠️ REEL JAMMED!', vw / 2, vh * 0.54);
+          }
+        } else if (state.phase === 'INTERVAL') {
+          screenCtx.fillStyle = '#3b1506'; screenCtx.fillRect(0, 0, vw, vh);
+          screenCtx.fillStyle = '#fde047'; screenCtx.font = 'bold 34px Inter, sans-serif'; screenCtx.textAlign = 'center';
+          screenCtx.fillText('🍿 INTERVAL 🍿', vw / 2, vh * 0.46);
+          screenCtx.font = 'bold 18px Inter, sans-serif'; screenCtx.fillStyle = '#fed7aa';
+          screenCtx.fillText('LIGHTS ON • HOT SAMOSA • CUTTING CHAI', vw / 2, vh * 0.68);
+        } else if (state.phase === 'EXITING') {
+          screenCtx.fillStyle = '#18101c'; screenCtx.fillRect(0, 0, vw, vh);
+          screenCtx.fillStyle = '#86efac'; screenCtx.font = 'bold 32px Inter, sans-serif'; screenCtx.textAlign = 'center';
+          screenCtx.fillText('👏 THE END 👏', vw / 2, vh * 0.44);
+          screenCtx.font = 'bold 17px Inter, sans-serif'; screenCtx.fillStyle = '#fde047';
+          screenCtx.fillText('LIGHTS ON • AUDIENCE WALKING TO EXIT...', vw / 2, vh * 0.66);
+        } else {
+          const g = screenCtx.createLinearGradient(0, 0, 0, vh); g.addColorStop(0, '#1f0b14'); g.addColorStop(1, '#0e0408');
+          screenCtx.fillStyle = g; screenCtx.fillRect(0, 0, vw, vh);
+          screenCtx.strokeStyle = '#f5b942'; screenCtx.lineWidth = 4; screenCtx.strokeRect(14, 14, vw - 28, vh - 28);
+          screenCtx.fillStyle = '#ffe08a'; screenCtx.font = 'bold 26px Inter, sans-serif'; screenCtx.textAlign = 'center';
+          screenCtx.fillText(state.hallName.toUpperCase(), vw / 2, vh * 0.4);
+          screenCtx.font = 'bold 18px Inter, sans-serif'; screenCtx.fillStyle = '#cfaeb0';
+          screenCtx.fillText(state.bookedMovie ? `NOW BOOKING: ${state.bookedMovie.title}` : `${def.name} (${def.seats} Seats)`, vw / 2, vh * 0.62);
+        }
+        screenCtx.restore();
+        screenTex.needsUpdate = true;
+      }
+
+      function update5DXEffects3D(dt, time) {
+        if (!threeReady || !fxSystems.fog) return;
+        const def = getViewedScreen(), isPreview = !!previewScreenId;
+        const showFX = def.is5DX && (isPreview || state.phase === 'SHOW');
+
+        document.getElementById('fx5dxBar').classList.toggle('show', def.is5DX);
+        ['scent','fog','dust','wind','lighting','motion','vibrate'].forEach(k => {
+          const el = document.getElementById(`fx-${k}`);
+          if (el) el.classList.toggle('on', showFX && !!active5DXEffects[k]);
+        });
+
+        fxSystems.fog.visible = showFX && active5DXEffects.fog;
+        if (fxSystems.fog.visible) {
+          const a = fxSystems.fog.geometry.attributes.position.array;
+          for (let i = 0; i < a.length; i += 3) { a[i] += Math.sin(time + i) * dt * 1.4; a[i+2] += dt * 1.8; if (a[i+2] > 16) a[i+2] = -14; }
+          fxSystems.fog.geometry.attributes.position.needsUpdate = true;
+        }
+        fxSystems.dust.visible = showFX && active5DXEffects.dust;
+        if (fxSystems.dust.visible) {
+          const a = fxSystems.dust.geometry.attributes.position.array;
+          for (let i = 0; i < a.length; i += 3) { a[i] += dt * 4.5; a[i+1] += Math.sin(time * 3 + i) * dt * 0.8; if (a[i] > 14) a[i] = -14; }
+          fxSystems.dust.geometry.attributes.position.needsUpdate = true;
+        }
+        fxSystems.wind.visible = showFX && active5DXEffects.wind;
+        if (fxSystems.wind.visible) {
+          const a = fxSystems.wind.geometry.attributes.position.array;
+          for (let i = 0; i < a.length; i += 3) { a[i+2] += dt * 24; if (a[i+2] > 18) a[i+2] = -15; }
+          fxSystems.wind.geometry.attributes.position.needsUpdate = true;
+        }
+        fxSystems.scent.visible = showFX && active5DXEffects.scent;
+        if (fxSystems.scent.visible) {
+          const a = fxSystems.scent.geometry.attributes.position.array;
+          for (let i = 0; i < a.length; i += 3) { a[i+1] += dt * 1.7; a[i] += Math.cos(time * 1.5 + i) * dt * 0.6; if (a[i+1] > 10.5) a[i+1] = 0.8; }
+          fxSystems.scent.geometry.attributes.position.needsUpdate = true;
+        }
+        if (showFX && active5DXEffects.lighting) {
+          strobeLight.intensity = Math.sin(time * 14) > 0.72 ? 3.2 : 0.7;
+          strobeLight.color.setHex(Math.floor(time * 2) % 2 === 0 ? 0x38bdf8 : 0xf97316);
+        } else strobeLight.intensity = 0;
+      }
+
+      function isWalkable(x, z) {
+        // Auditorium (Screen 1-5)
+        if (z >= -14.8 && z <= 21.4 && Math.abs(x) <= 14.0) return true;
+        // Expanded Grand Hallway & Entrance
+        if (z >= 20.6 && z <= 51.0 && Math.abs(x) <= 23.2) return true;
+        // Toilets / Washroom (North-West Wing)
+        if (x >= -33.2 && x <= -22.5 && z >= 22.0 && z <= 30.0) return true;
+        // Staff Room (South-West Wing)
+        if (x >= -33.2 && x <= -22.5 && z >= 34.8 && z <= 43.2) return true;
+        // Owner's Room (East Wing)
+        if (x >= 22.5 && x <= 33.2 && z >= 24.8 && z <= 35.2) return true;
+        return false;
+      }
+
+      function getFloorHeight(x, z) {
+        // Lobby, Grand Hallway, Toilets, Staff Room, Owner Cabin & Auditorium Center Aisle are flat ground-level!
+        if (z >= 19.5 || Math.abs(x) <= 1.65) return 0.05;
+        const def = getViewedScreen();
+        const startZ = -10.5, rowSpacing = def.is5DX ? 2.4 : 1.72, stepH = def.is5DX ? 0.38 : 0.24;
+        const maxZ = startZ + (def.rows - 0.5) * rowSpacing;
+        if (z >= startZ - rowSpacing * 0.5 && z <= maxZ) {
+          const r = clamp(Math.round((z - startZ) / rowSpacing), 0, def.rows - 1);
+          return 0.35 + r * stepH;
+        }
+        return 0.05;
+      }
+
+      function detectPlayerRoom() {
+        let r = 'Grand Hallway', actLabel = '', actFn = null;
+        if (player.z < 20.8) {
+          r = `Screen ${getViewedScreen().num}: ${getViewedScreen().name}`;
+          if (state.phase === 'SHOW') { actLabel = '🎉 Seeti! Hype'; actFn = () => triggerHype(); }
+          else if (state.phase === 'CLEANUP') { actLabel = '🧹 Sweep Hall'; actFn = () => cleanOneSpot(false); }
+        } else if (player.x < -23.5 && player.z <= 31.5) {
+          r = 'Toilets / Washroom'; actLabel = '🧹 Check Cleanliness'; actFn = () => switchTab('hall');
+        } else if (player.x < -23.5 && player.z > 31.5) {
+          r = 'Staff Room'; actLabel = '🧑‍💼 Manage Staff'; actFn = () => switchTab('upgrades');
+        } else if (player.x > 23.5) {
+          r = "Owner's Room (My Cabin)"; actLabel = '👑 Open Owner Desk'; actFn = () => switchTab('stats');
+        } else if (player.x < -8.0 && player.z >= 35.0) {
+          r = 'Ticket Counter';
+          if (state.phase === 'RUSH') { actLabel = '🎫 Sell Ticket Batch'; actFn = () => sellTicketBatch(false); }
+          else if (state.phase === 'SETUP') { actLabel = '🎟️ Open Counter'; actFn = () => openTicketCounter(); }
+        } else if (player.x > 8.0 && player.z >= 35.0) {
+          r = 'Canteen Counter';
+          if (state.snackOrders.length > 0) { actLabel = `🍿 Serve Snack (${state.snackOrders.length})`; actFn = () => serveSnack(state.snackOrders[0].uid, false); }
+          else { actLabel = '☕ Open Canteen Menu'; actFn = () => switchTab('snacks'); }
+        } else if (player.z > 46.5) {
+          r = 'Cinema Entrance';
+        }
+        if (player.room !== r) {
+          player.room = r;
+          document.getElementById('roomBadge').textContent = `📍 ${r}`;
+        }
+        const btn = document.getElementById('btnRoomAction');
+        if (actLabel && actFn) {
+          btn.textContent = actLabel; btn.classList.add('show'); btn._action = actFn;
+        } else {
+          btn.classList.remove('show'); btn._action = null;
+        }
+      }
+
+      function updatePlayer3D(dt, time) {
+        if (!ownerGroup) return;
+        let mx = joy.x, mz = joy.y;
+        if (moveInput.fwd) mz -= 1;
+        if (moveInput.back) mz += 1;
+        if (moveInput.left) mx -= 1;
+        if (moveInput.right) mx += 1;
+
+        const mag = Math.hypot(mx, mz);
+        const moving = mag > 0.08;
+        if (moving) {
+          const scale = Math.min(1, mag);
+          mx /= mag; mz /= mag;
+          const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
+          const wx = (mx * cosY - mz * sinY) * player.speed * scale * dt;
+          const wz = (mx * sinY + mz * cosY) * player.speed * scale * dt;
+          if (isWalkable(player.x + wx, player.z)) player.x += wx;
+          if (isWalkable(player.x, player.z + wz)) player.z += wz;
+          player.facing = Math.atan2(wx, wz);
+          player.walkPhase += dt * (9 + 4 * scale);
+        } else {
+          player.walkPhase = 0;
+        }
+
+        // Pulse glowing Idle Simulator floor pads
+        for (let i = 0; i < padMeshes.length; i++) {
+          const s = 1 + Math.sin(time * 4 + i) * 0.07;
+          padMeshes[i].scale.set(s, s, 1);
+        }
+
+        // Auto-work when Owner stands on a glowing floor pad (classic Play Store Idle Sim feel!)
+        padAutoTimer += dt;
+        if (padAutoTimer >= 0.45 && state.started && !previewScreenId) {
+          padAutoTimer = 0;
+          if (Math.hypot(player.x - (-12.8), player.z - 41.5) < 2.4 && state.phase === 'RUSH' && state.queue > 0) {
+            sellTicketBatch(false);
+          } else if (Math.hypot(player.x - 12.8, player.z - 41.5) < 2.4 && state.snackOrders.length > 0) {
+            serveSnack(state.snackOrders[0].uid, false);
+          } else if (Math.hypot(player.x - 0, player.z - 16.5) < 2.6 && state.phase === 'CLEANUP' && state.trash > 0) {
+            cleanOneSpot(false);
+          }
+        }
+
+        // Exact floor/riser height so Owner NEVER clips underground when entering Screen 1-5!
+        const targetFloorY = getFloorHeight(player.x, player.z);
+        player.y += (targetFloorY - player.y) * Math.min(1, dt * 14);
+
+        ownerGroup.position.set(player.x, player.y, player.z);
+        ownerGroup.rotation.y = player.facing;
+        ownerGroup.visible = camMode !== 'pov';
+
+        if (ownerParts) {
+          const swing = moving ? Math.sin(player.walkPhase) * 0.55 : 0;
+          ownerParts.legL.rotation.x = swing; ownerParts.legR.rotation.x = -swing;
+          ownerParts.armL.rotation.x = -swing * 0.8; ownerParts.armR.rotation.x = swing * 0.8;
+          ownerParts.crownBadge.rotation.z = time * 2.2;
+        }
+        detectPlayerRoom();
+      }
+
+      function updateCamera3D(dt, time) {
+        if (!camera) return;
+        updatePlayer3D(dt, time);
+        camYaw += (camTargetYaw - camYaw) * Math.min(1, dt * 8);
+        camPitch += (camTargetPitch - camPitch) * Math.min(1, dt * 8);
+        const def = getViewedScreen(), isPreview = !!previewScreenId;
+        const vib = def.is5DX && (isPreview || state.phase === 'SHOW') && active5DXEffects.vibrate && player.z < 20.5;
+        const sx = vib ? (Math.random() - 0.5) * 0.12 : 0;
+        const sy = vib ? (Math.random() - 0.5) * 0.12 : 0;
+
+        if (camMode === 'pov') {
+          const eyeX = player.x + sx, eyeY = player.y + 2.05 + sy, eyeZ = player.z;
+          camera.position.set(eyeX, eyeY, eyeZ);
+          camera.lookAt(
+            eyeX + Math.sin(camYaw) * Math.cos(camPitch) * 20,
+            eyeY + Math.sin(camPitch) * 20,
+            eyeZ - Math.cos(camYaw) * Math.cos(camPitch) * 20
+          );
+        } else {
+          // 3rd-person orbit camera following your 3D Owner Character with full 360° yaw & pitch!
+          const dist = 6.2;
+          const targetX = player.x, targetY = player.y + 2.0, targetZ = player.z;
+          const cx = targetX - Math.sin(camYaw) * Math.cos(camPitch) * dist + sx;
+          const cy = clamp(targetY - Math.sin(camPitch) * dist + 1.3, 1.2, 13.8) + sy;
+          const cz = targetZ + Math.cos(camYaw) * Math.cos(camPitch) * dist;
+          camera.position.set(cx, cy, cz);
+          camera.lookAt(
+            targetX + Math.sin(camYaw) * Math.cos(camPitch) * 14,
+            targetY + Math.sin(camPitch) * 14,
+            targetZ - Math.cos(camYaw) * Math.cos(camPitch) * 14
+          );
+        }
+      }
+
+      function applyQualitySettings(showToast = false) {
+        if (!threeReady || !renderer) return;
+        const q = (state.settings && state.settings.quality) || '720p';
+        const c = document.getElementById('threeContainer');
+        const w = Math.max(260, c.clientWidth || 640), h = Math.max(220, c.clientHeight || 320);
+        const dpr = window.devicePixelRatio || 1;
+        if (q === '1080p') {
+          const targetPr = Math.min(Math.max(dpr, 1080 / Math.max(h, 360)), 2.0);
+          renderer.setPixelRatio(targetPr);
+          if (screenCanvas && screenCanvas.width !== 1024) {
+            screenCanvas.width = 1024; screenCanvas.height = 512;
+            screenTex.needsUpdate = true;
+          }
+        } else {
+          const targetPr = Math.min(dpr, Math.max(0.85, Math.min(1.15, 720 / Math.max(h, 360))));
+          renderer.setPixelRatio(targetPr);
+          if (screenCanvas && screenCanvas.width !== 512) {
+            screenCanvas.width = 512; screenCanvas.height = 256;
+            screenTex.needsUpdate = true;
+          }
+        }
+        camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+        if (showToast) toast(`📺 Game Quality set to ${q === '1080p' ? '1080p Full HD' : '720p HD (Smooth)'}`);
+      }
+
+      function resizeThree() {
+        applyQualitySettings(false);
+      }
+
+      // GAMEPLAY ACTIONS
+      function bookMovie(id) {
+        if (state.phase !== 'SETUP') { toast('Finish the current show first!'); return; }
+        const m = MOVIE_POOL.find(x => x.id === id);
+        if (!m || (state.bookedMovie && state.bookedMovie.id === m.id)) return;
+        const alreadyOwned = state.ownedMovies.includes(m.id);
+        if (!alreadyOwned) {
+          const fee = Math.round(m.fee * getOperatingScreen().priceMult);
+          if (state.cash < fee) { toast(`Need ₹${fmt(fee)} for distributor fee!`); sfx.alert(); return; }
+          state.cash -= fee; state.dayFees += fee;
+          state.ownedMovies.push(m.id);
+          addLog(`Purchased & booked "${m.title}" (₹${fmt(fee)}) — saved to your prints!`);
+          toast(`Purchased ${m.title}! Saved to Purchased Prints.`);
+        } else {
+          addLog(`Re-running owned print "${m.title}" for ₹0!`);
+          toast(`Selected owned print "${m.title}" (FREE)!`);
+        }
+        state.bookedMovie = m;
+        sfx.coin(); saveGame(); renderUI();
+      }
+
+      function openTicketCounter() {
+        if (state.phase !== 'SETUP') return;
+        if (previewScreenId) { previewScreenId = null; rebuildHall3D(state.activeScreenId); }
+        if (!state.bookedMovie) { switchTab('movies'); toast('Pick a movie from the Movies tab first!'); return; }
+        const demand = getDemandEstimate(state.bookedMovie);
+        patronEnterTimes = [];
+        state.targetDemand = demand; state.queue = demand; state.seated = 0; state.ticketRev = 0; state.snackRev = 0;
+        state.snackOrders = []; state.showProgress = 0; state.eventTriggeredThisShow = false; state.activeEvent = null; state._intervalDone = false;
+        state.mood = clamp(74 + UPGRADE_DEFS[1].levels[state.upgrades.projector].moodBonus * 0.5 + UPGRADE_DEFS[3].levels[state.upgrades.cooling].moodBonus * 0.5 + (state.clean - 60) * 0.2, 48, 98);
+        state.phase = 'RUSH'; sfx.bell(); closeDrawer();
+        addLog(`Counter opened on ${getOperatingScreen().name}: ${demand} patrons queued!`);
+        saveGame(); renderUI();
+      }
+
+      function sellTicketBatch(auto = false) {
+        if (state.phase !== 'RUSH' || state.queue <= 0) return;
+        const batchMax = UPGRADE_DEFS[0].levels[state.upgrades.counter].batch;
+        const count = Math.min(state.queue, auto ? Math.max(8, Math.round(batchMax * 0.7)) : batchMax);
+        const avgTicket = Math.round((state.prices.stall * 0.35 + state.prices.gold * 0.38 + state.prices.balcony * 0.27) * getOperatingScreen().priceMult);
+        const earned = avgTicket * count;
+        const startSeatIdx = state.seated;
+        for (let k = 0; k < count; k++) {
+          patronEnterTimes[startSeatIdx + k] = simTime + k * 0.08;
+        }
+        state.queue -= count; state.seated += count; state.cash += earned; state.ticketRev += earned;
+        state.dayTicketRev += earned; state.lifetimeRev += earned; state.dayPatrons += count; state.totalPatrons += count;
+        addXP(count * 3);
+        if (!auto) {
+          sfx.ticket();
+          if (Math.random() < 0.65) sfx.audienceTalk();
+          spawnFloat(`+${count} 🎫 ₹${fmt(earned)}`, '#86efac');
+        }
+        if (state.queue === 0) startShowProjection();
+        renderHUD(); renderHallTab(); renderButtons();
+      }
+
+      function startShowProjection() {
+        state.phase = 'SHOW'; state.showProgress = 0;
+        const cap = getOperatingScreen().seats;
+        if (state.seated >= cap) {
+          state.housefulls++; addXP(120); sfx.cheer();
+          toast('🎉 HOUSEFULL! Massive XP & Reputation boost!');
+          addLog(`HOUSEFULL on ${getOperatingScreen().name} (${cap} patrons)!`);
+          state.rep = clamp(+(state.rep + 0.14).toFixed(2), 1.0, 5.0);
+        } else { sfx.bell(); toast(`💡 Hall lights dimming! Screening ${state.bookedMovie.title} (${state.bookedMovie.genre})!`); }
+        if (state.bookedMovie) setTimeout(() => sfx.playGenre(state.bookedMovie.genre), 650);
+        saveGame(); renderUI();
+      }
+
+      function triggerInterval() {
+        state.phase = 'INTERVAL'; sfx.bell(); toast('💡 Interval — Hall lights ON! Serve snacks!');
+        const unlocked = SNACK_CATALOG.filter(s => state.unlockedSnacks[s.id]);
+        const orderCount = clamp(Math.round(state.seated / 28), 3, 10);
+        state.snackOrders = [];
+        for (let i = 0; i < orderCount; i++) state.snackOrders.push({ uid: Math.random().toString(36).slice(2, 9), ...unlocked[Math.floor(Math.random() * unlocked.length)] });
+        toast(`🍿 INTERVAL! ${orderCount} canteen orders waiting!`); renderUI();
+      }
+
+      function serveSnack(uid, auto = false) {
+        const idx = state.snackOrders.findIndex(o => o.uid === uid);
+        if (idx === -1) return;
+        const order = state.snackOrders.splice(idx, 1)[0];
+        const qtyScale = Math.max(1, Math.round(state.seated / 75));
+        const profit = (order.price - order.cost) * qtyScale;
+        state.cash += profit; state.snackRev += order.price * qtyScale; state.daySnackRev += profit; state.lifetimeRev += order.price * qtyScale;
+        state.mood = clamp(state.mood + 1.6, 20, 100); addXP(14);
+        if (!auto) { sfx.coin(); spawnFloat(`${order.emoji} +₹${fmt(profit)}`, '#fdba74'); }
+        renderSnacksTab(); renderHUD(); renderHallTab();
+      }
+
+      function triggerHype() {
+        if (state.phase !== 'SHOW' || state.hypeCooldown > 0) return;
+        state.hypeCooldown = 5.0;
+        const tip = Math.round(state.seated * 2.2 * getOperatingScreen().priceMult);
+        state.cash += tip; state.lifetimeRev += tip; state.mood = clamp(state.mood + 6, 20, 100); addXP(24);
+        sfx.cheer(); if (getViewedScreen().is5DX) sfx.rumble();
+        spawnFloat(`SEETI! +₹${fmt(tip)}`, '#fde047'); renderHUD(); renderButtons();
+      }
+
+      function cleanOneSpot(auto = false) {
+        if (state.phase !== 'CLEANUP' || state.trash <= 0) return;
+        state.trash--; state.clean = clamp(state.clean + Math.ceil(45 / Math.max(1, state.trash + 1)), 20, 100); addXP(9);
+        if (!auto) { sfx.clean(); spawnFloat('Hall Sparkling! ✨', '#bae6fd'); }
+        if (state.trash <= 0) { state.clean = 100; finishShowSlot(); }
+        renderHUD(); renderButtons();
+      }
+
+      function finishShowSlot() {
+        state.showsCompleted++; addXP(75);
+        const repDelta = state.mood >= 82 ? 0.12 : state.mood >= 65 ? 0.04 : -0.08;
+        state.rep = clamp(+(state.rep + repDelta * UPGRADE_DEFS[2].levels[state.upgrades.sound].repMult).toFixed(2), 1.0, 5.0);
+        state.seated = 0; state.bookedMovie = null; state.activeEvent = null; state.showProgress = 0;
+
+        if (state.slotIndex < SHOW_SLOTS.length - 1) {
+          state.slotIndex++; state.phase = 'SETUP'; toast(`Next up: ${SHOW_SLOTS[state.slotIndex].name}!`); generateMovieChoices();
+        } else {
+          const wages = getDailyWages(); state.cash -= wages;
+          const net = state.dayTicketRev + state.daySnackRev - state.dayFees - wages;
+          openModal(`Day ${state.day} Box Office Report`, `
+            <div class="modal-row"><span>Ticket Sales</span><strong style="color:#86efac;">+₹${fmt(state.dayTicketRev)}</strong></div>
+            <div class="modal-row"><span>Snack Profits</span><strong style="color:#fdba74;">+₹${fmt(state.daySnackRev)}</strong></div>
+            <div class="modal-row"><span>Distributor Fees</span><strong style="color:#fca5a5;">−₹${fmt(state.dayFees)}</strong></div>
+            <div class="modal-row"><span>Staff Wages</span><strong style="color:#fca5a5;">−₹${fmt(wages)}</strong></div>
+            <div class="modal-row" style="border-bottom:none; padding-top:8px; font-size:15px;"><strong>Net Profit</strong><strong style="color:${net>=0?'#86efac':'#f87171'};">${net>=0?'+':''}₹${fmt(net)}</strong></div>
+            <div style="margin-top:8px; font-size:12px; color:var(--muted);">Level ${state.level} / 200 • Patrons: ${fmt(state.dayPatrons)} • ⭐ ${state.rep.toFixed(1)}</div>
+          `, [{
+            label: `Start Day ${state.day + 1} ☀️`, cls: 'btn-gold',
+            onClick: () => { state.day++; state.slotIndex = 0; state.dayTicketRev = 0; state.daySnackRev = 0; state.dayFees = 0; state.dayPatrons = 0; state.phase = 'SETUP'; generateMovieChoices(); addLog(`Day ${state.day} started!`); saveGame(); renderUI(); }
+          }]);
+        }
+        saveGame(); renderUI();
+      }
+
+      function spawnRandomEvent() {
+        state.eventTriggeredThisShow = true;
+        const proj = UPGRADE_DEFS[1].levels[state.upgrades.projector], cool = UPGRADE_DEFS[3].levels[state.upgrades.cooling], roll = Math.random();
+        let ev = null;
+        if (roll < proj.jamChance) {
+          if (state.staff.projectionist) { toast('📽️ Projectionist fixed a reel flicker automatically!'); addXP(25); return; }
+          ev = { id: 'jam', title: '⚠️ Projector Reel Jammed!', desc: 'Screen went dark! Fix it fast.', actions: [{ label: '🔧 Fix Reel', cls: 'btn-gold', fn: () => { state.mood = clamp(state.mood + 5, 20, 100); addXP(35); resolveEvent('Reel fixed!'); } }] };
+        } else if (roll < proj.jamChance + cool.overheatChance) {
+          ev = { id: 'ac', title: '🥵 Hall Getting Hot!', desc: 'Crowd is feeling the summer heat.', actions: [{ label: '❄️ Boost Cooling (₹100)', cls: 'btn-orange', fn: () => { state.cash = Math.max(0, state.cash - 100); state.mood = clamp(state.mood + 8, 20, 100); addXP(30); resolveEvent('Cool breeze restored!'); } }, { label: 'Ignore', cls: '', fn: () => { state.mood = clamp(state.mood - 12, 20, 100); resolveEvent('Crowd grumbled.'); } }] };
+        } else if (roll < 0.8) {
+          ev = { id: 'broker', title: '🕵️ Black-Market Broker', desc: 'Offers ₹450 cash to quietly hold 6 balcony seats.', actions: [{ label: 'Refuse (+Rep & XP)', cls: 'btn-green', fn: () => { state.rep = clamp(+(state.rep + 0.1).toFixed(2), 1, 5); addXP(40); resolveEvent('Honest call! Rep up.'); } }, { label: 'Accept (+₹450)', cls: 'btn-danger', fn: () => { state.cash += 450; state.rep = clamp(+(state.rep - 0.12).toFixed(2), 1, 5); resolveEvent('Took ₹450, slight rep hit.'); } }] };
+        } else {
+          ev = { id: 'critic', title: '🌟 Film Critic in Balcony!', desc: 'Serve complimentary cutting chai & samosa?', actions: [{ label: 'Serve VIP (₹80)', cls: 'btn-gold', fn: () => { state.cash = Math.max(0, state.cash - 80); state.rep = clamp(+(state.rep + 0.18).toFixed(2), 1, 5); addXP(45); resolveEvent('Critic wrote a glowing review!'); } }, { label: 'Skip', cls: '', fn: () => resolveEvent('Critic watched quietly.') }] };
+        }
+        state.activeEvent = ev; sfx.alert(); renderEventBanner();
+      }
+
+      function resolveEvent(msg) { state.activeEvent = null; sfx.coin(); toast(msg); addLog(msg); renderEventBanner(); renderHUD(); }
+
+      function selectOrPreviewScreen(id, forcePreview = false) {
+        const def = getScreenDef(id), owned = !!state.unlockedScreens[id];
+        if (owned && !forcePreview) {
+          if (state.phase !== 'SETUP' && state.activeScreenId !== id) { toast('Finish active show first! (Previewing in 3D)'); previewScreenId = id; }
+          else { previewScreenId = null; state.activeScreenId = id; toast(`Switched to ${def.name} (${def.seats} Seats)`); }
+        } else { previewScreenId = id; toast(`👁️ Touring ${def.name} in 3D! (Unlocks at Lv ${def.reqLevel})`); }
+        player.x = 0; player.z = 11.5; camTargetYaw = 0; camTargetPitch = -0.12;
+        closeDrawer();
+        rebuildHall3D(getViewedScreen().id); renderUI();
+      }
+
+      function unlockScreen(id) {
+        const def = getScreenDef(id);
+        if (state.unlockedScreens[id]) return;
+        if (state.level < def.reqLevel) { toast(`Reach Level ${def.reqLevel} to unlock ${def.name}!`); sfx.alert(); return; }
+        if (state.cash < def.cost) { toast(`Need ₹${fmt(def.cost)} to build ${def.name}!`); sfx.alert(); return; }
+        state.cash -= def.cost; state.unlockedScreens[id] = true; previewScreenId = null;
+        if (state.phase === 'SETUP') state.activeScreenId = id;
+        sfx.levelup(); addLog(`Built Screen ${def.num}: ${def.name} (${def.seats} seats)!`);
+        toast(`🏟️ Built ${def.name}! Welcome to ${def.format}!`);
+        rebuildHall3D(getViewedScreen().id); saveGame(); renderUI();
+      }
+
+      let lastTime = performance.now(), autoTick = 0, crowdSfxTimer = 0;
+      function mainLoop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now; simTime += dt;
+        if (state.started) {
+          if (state.hypeCooldown > 0) state.hypeCooldown = Math.max(0, state.hypeCooldown - dt);
+          // Passive Idle Tycoon income (scales with Level, Reputation & hired staff)
+          idleIncomeTimer += dt;
+          if (idleIncomeTimer >= 1.0) {
+            idleIncomeTimer = 0;
+            const staffCount = Object.values(state.staff).filter(Boolean).length;
+            const idlePerSec = Math.round((4 + state.level * 1.5 + staffCount * 8) * getOperatingScreen().priceMult);
+            state.cash += idlePerSec;
+            state.lifetimeRev += idlePerSec;
+            document.getElementById('hudCash').textContent = fmt(state.cash);
+            const idleEl = document.getElementById('idleIncomeLabel');
+            if (idleEl) idleEl.textContent = `+₹${fmt(idlePerSec)}/s`;
+          }
+          autoTick += dt;
+          if (autoTick >= 0.75) {
+            autoTick = 0;
+            if (state.phase === 'RUSH' && state.staff.clerk && state.queue > 0) sellTicketBatch(true);
+            if (state.phase === 'INTERVAL' && state.staff.vendor && state.snackOrders.length > 0) serveSnack(state.snackOrders[0].uid, true);
+            if (state.phase === 'CLEANUP' && state.staff.cleaner && state.trash > 0) cleanOneSpot(true);
+          }
+
+          // Ambient audience sounds (talking, whistling, cheering, clapping)
+          crowdSfxTimer += dt;
+          if (crowdSfxTimer >= 2.4) {
+            crowdSfxTimer = 0;
+            if (state.phase === 'RUSH' || state.phase === 'INTERVAL' || state.phase === 'EXITING') {
+              sfx.audienceTalk();
+            } else if (state.phase === 'SHOW' && (!state.activeEvent || state.activeEvent.id !== 'jam')) {
+              const genre = state.bookedMovie ? state.bookedMovie.genre : 'Action';
+              const r = Math.random();
+              if (r < 0.62) {
+                sfx.playGenre(genre);
+              } else if (r < 0.78) {
+                sfx.whistle();
+              } else if (r < 0.90) {
+                sfx.clap();
+              } else {
+                sfx.audienceCheer();
+              }
+            }
+          }
+
+          if (state.phase === 'SHOW') {
+            if (state.activeEvent && state.activeEvent.id === 'jam') state.mood = clamp(state.mood - dt * 3.2, 15, 100);
+            else {
+              // 30-second total movie runtime (100 / 30 = 3.3333% per second)
+              state.showProgress += dt * (100 / 30);
+              if (state.showProgress >= 48 && state.showProgress < 52 && !state._intervalDone) { state._intervalDone = true; triggerInterval(); }
+              else if (state.showProgress >= 66 && !state.eventTriggeredThisShow) spawnRandomEvent();
+              else if (state.showProgress >= 100) {
+                state._intervalDone = false; state.showProgress = 100; state.activeEvent = null;
+                state.exitTimer = 0;
+                state.phase = 'EXITING';
+                sfx.clap(); setTimeout(() => sfx.audienceTalk(), 550);
+                toast('💡 Hall lights ON! Movie finished — audience walking to the exit...');
+                addLog(`Show ended (${state.seated} patrons, ₹${fmt(state.ticketRev + state.snackRev)} gross).`);
+                renderUI();
+              }
+            }
+            document.getElementById('showProgressFill').style.width = `${clamp(state.showProgress, 0, 100)}%`;
+            document.getElementById('moodLabel').textContent = `${state.mood >= 75 ? '😊' : state.mood >= 50 ? '😐' : '😠'} Mood ${Math.round(state.mood)}%`;
+          } else if (state.phase === 'EXITING') {
+            state.exitTimer += dt;
+            if (state.exitTimer >= 5.0) {
+              state.trash = clamp(Math.round(state.seated / 36), 4, 10);
+              state.clean = clamp(100 - state.trash * 7, 22, 90);
+              state.seated = 0;
+              state.phase = 'CLEANUP';
+              sfx.bell();
+              toast('Hall empty! Sweep up for the next show.');
+              renderUI();
+            }
+          }
+          if (state.phase === 'INTERVAL' && state.snackOrders.length === 0) { state.phase = 'SHOW'; state.showProgress = 53; sfx.bell(); toast('💡 Hall lights dimming! Second half begins!'); if (state.bookedMovie) setTimeout(() => sfx.playGenre(state.bookedMovie.genre), 500); renderUI(); }
+        }
+        if (threeReady) {
+          screenDrawAccum += dt;
+          const drawInt = (!!previewScreenId || state.phase === 'SHOW') ? 0.14 : 0.45;
+          if (screenDrawAccum >= drawInt) { screenDrawAccum = 0; drawMovieScreenTexture(simTime); }
+          const isPlayingView = !!previewScreenId || state.phase === 'SHOW';
+          // Smooth Hall Lighting VFX:
+          // Lights ON (1.0) before show (SETUP/RUSH), during INTERVAL, and on completion (EXITING/CLEANUP).
+          // Lights DIMMED (0.06) while the movie is playing (SHOW / 3D Tour).
+          const targetLight = isPlayingView ? 0.06 : 1.0;
+          hallLightLevel += (targetLight - hallLightLevel) * Math.min(1, dt * 2.6);
+
+          if (ambientLight) ambientLight.intensity = 0.14 + hallLightLevel * 0.56;
+          if (dirLight) dirLight.intensity = 0.06 + hallLightLevel * 0.54;
+          hallCeilingLights.forEach(pl => { pl.intensity = hallLightLevel * 1.45; });
+          const sr = (0x2a + (0xff - 0x2a) * hallLightLevel) / 255;
+          const sg = (0x14 + (0xe8 - 0x14) * hallLightLevel) / 255;
+          const sb = (0x08 + (0xa8 - 0x08) * hallLightLevel) / 255;
+          hallFixtureMats.forEach(m => { m.color.setRGB(sr, sg, sb); });
+          if (aisleStripMat) aisleStripMat.opacity = isPlayingView ? 0.85 : 0.22;
+
+          if (projectorBeam) {
+            projectorBeam.visible = isPlayingView;
+            if (isPlayingView) {
+              const mv = previewScreenId ? MOVIE_POOL[5] : (state.bookedMovie || MOVIE_POOL[0]);
+              projectorBeam.material.color.set(mv.color || '#ffe8a3');
+              projectorBeam.material.opacity = 0.09 + Math.sin(simTime * 9) * 0.025;
+            }
+          }
+          if (screenGlowLight) {
+            if (isPlayingView) {
+              const mv = previewScreenId ? MOVIE_POOL[5] : (state.bookedMovie || MOVIE_POOL[0]);
+              screenGlowLight.color.set(mv.color || '#ffb74d');
+              screenGlowLight.intensity = 2.4 + Math.sin(simTime * 8) * 0.35;
+            } else {
+              screenGlowLight.color.setHex(0xffd27d);
+              screenGlowLight.intensity = 0.45;
+            }
+          }
+          updateSeatsAndPatrons3D(simTime); update5DXEffects3D(dt, simTime); updateCamera3D(dt, simTime);
+          renderer.render(scene, camera);
+        }
+        requestAnimationFrame(mainLoop);
+      }
+
+      function renderHUD() {
+        const op = getOperatingScreen(), viewed = getViewedScreen();
+        document.getElementById('hallNameDisplay').textContent = state.hallName;
+        document.getElementById('activeScreenLabel').textContent = `Screen ${op.num}: ${op.name}`;
+        document.getElementById('seatCapLabel').textContent = `${op.seats} Seats`;
+        document.getElementById('hudCash').textContent = fmt(state.cash);
+        document.getElementById('hudRep').textContent = state.rep.toFixed(1);
+        document.getElementById('hudClean').textContent = Math.round(state.clean);
+        document.getElementById('hudDay').textContent = state.day;
+
+        const lvBadge = document.getElementById('lvlBadge');
+        lvBadge.textContent = `LV ${state.level} / ${MAX_LEVEL}`;
+        lvBadge.className = 'lvl-badge' + (state.level > 50 ? ' hard' : '');
+        const req = xpRequiredForLevel(state.level);
+        document.getElementById('xpFill').style.width = `${state.level >= MAX_LEVEL ? 100 : clamp((state.xp / Math.max(1, req)) * 100, 0, 100)}%`;
+        document.getElementById('xpText').textContent = state.level >= MAX_LEVEL ? 'MAX LEVEL!' : `${fmt(state.xp)} / ${fmt(req)} XP (${state.level <= 50 ? 'Easy' : 'Hard'})`;
+
+        const slot = SHOW_SLOTS[state.slotIndex];
+        document.getElementById('slotLabel').textContent = `${slot.name} (${slot.time})`;
+        document.getElementById('moodLabel').textContent = `${state.mood >= 75 ? '😊' : state.mood >= 50 ? '😐' : '😠'} Mood ${Math.round(state.mood)}%`;
+        const badge = document.getElementById('phaseBadge');
+        badge.textContent = previewScreenId ? '3D TOUR' : state.phase;
+        badge.className = 'phase-badge' + (state.phase === 'SHOW' ? ' live' : state.phase === 'INTERVAL' ? ' interval' : '');
+
+        document.getElementById('nowPlayingText').textContent = previewScreenId
+          ? `👁️ Touring ${viewed.name} (${viewed.seats} Seats • ${viewed.format})`
+          : state.bookedMovie ? `🎬 ${state.bookedMovie.title} • ${op.format}` : `Select a movie for ${op.name} (${op.seats} seats)!`;
+
+        document.getElementById('previewBanner').classList.toggle('show', !!previewScreenId);
+        if (previewScreenId) document.getElementById('previewText').textContent = `👁️ ${viewed.name} (${viewed.seats} Seats • Lv ${viewed.reqLevel})`;
+
+        const sw = document.getElementById('screenSwitcher'); sw.innerHTML = '';
+        SCREEN_DEFS.forEach(s => {
+          const owned = !!state.unlockedScreens[s.id], isViewed = viewed.id === s.id;
+          const btn = document.createElement('button');
+          btn.className = 'screen-pill' + (isViewed ? (owned && !previewScreenId ? ' active' : ' previewing') : '');
+          btn.textContent = `${owned ? '🟢' : '🔒'} S${s.num} ${s.name}${!owned ? ` (Lv ${s.reqLevel})` : ''}`;
+          btn.addEventListener('click', () => { ensureAudio(); sfx.tap(); selectOrPreviewScreen(s.id, !owned); });
+          sw.appendChild(btn);
+        });
+
+        document.getElementById('dotScreens').classList.toggle('show', SCREEN_DEFS.some(s => !state.unlockedScreens[s.id] && state.level >= s.reqLevel && state.cash >= s.cost));
+        document.getElementById('dotMovies').classList.toggle('show', state.phase === 'SETUP' && !state.bookedMovie);
+        document.getElementById('dotSnacks').classList.toggle('show', state.snackOrders.length > 0);
+      }
+
+      function renderButtons() {
+        const bp = document.getElementById('btnPrimary'), bs = document.getElementById('btnSellTicket'), bc = document.getElementById('btnClean'), bh = document.getElementById('btnHype');
+        document.getElementById('queueCount').textContent = state.queue;
+        document.getElementById('trashCount').textContent = state.trash;
+        bp.disabled = state.phase !== 'SETUP'; bp.textContent = state.bookedMovie ? '🎟️ Open Counter' : '🎞️ Pick a Movie';
+        bs.disabled = state.phase !== 'RUSH' || state.queue <= 0;
+        bc.disabled = state.phase !== 'CLEANUP' || state.trash <= 0;
+        bh.disabled = state.phase !== 'SHOW' || state.hypeCooldown > 0;
+        bh.textContent = state.hypeCooldown > 0 ? `🎉 Wait ${Math.ceil(state.hypeCooldown)}s` : '🎉 Seeti! Hype';
+        if (state.phase === 'INTERVAL') { bp.disabled = false; bp.textContent = '▶️ Resume Show'; }
+      }
+
+      function renderEventBanner() {
+        const banner = document.getElementById('eventBanner');
+        if (!state.activeEvent) { banner.classList.remove('show'); return; }
+        document.getElementById('eventTitle').textContent = state.activeEvent.title;
+        document.getElementById('eventDesc').textContent = state.activeEvent.desc;
+        const wrap = document.getElementById('eventActions'); wrap.innerHTML = '';
+        state.activeEvent.actions.forEach(a => {
+          const btn = document.createElement('button'); btn.className = 'btn btn-sm ' + (a.cls || ''); btn.textContent = a.label;
+          btn.addEventListener('click', () => a.fn()); wrap.appendChild(btn);
+        });
+        banner.classList.add('show');
+      }
+
+      function renderHallTab() {
+        const op = getOperatingScreen();
+        document.getElementById('kpiFilled').textContent = state.seated;
+        document.getElementById('kpiCap').textContent = op.seats;
+        document.getElementById('kpiTicketRev').textContent = fmt(state.ticketRev);
+        document.getElementById('kpiSnackRev').textContent = fmt(state.snackRev);
+        document.getElementById('kpiMult').textContent = `${op.priceMult}x ₹ / ${op.xpMult}x XP`;
+        document.getElementById('showEstLabel').textContent = state.bookedMovie ? `Est. crowd: ~${getDemandEstimate(state.bookedMovie)} / ${op.seats}` : `${op.name} ready`;
+      }
+
+      function renderScreensTab() {
+        const wrap = document.getElementById('screensList'); wrap.innerHTML = '';
+        SCREEN_DEFS.forEach(s => {
+          const owned = !!state.unlockedScreens[s.id], active = state.activeScreenId === s.id, levelMet = state.level >= s.reqLevel;
+          const card = document.createElement('div'); card.className = 'item-card' + (active ? ' selected' : '');
+          card.innerHTML = `
+            <div>
+              <div class="item-head"><div class="item-name">Screen ${s.num}: ${s.name}</div><span class="tag ${s.is5DX?'tag-5dx':'tag-comedy'}">${s.seats} Seats</span></div>
+              <div class="item-meta"><strong>${s.format}</strong> • ${s.priceMult}x Ticket ₹ • ${s.xpMult}x XP<br/>${s.desc}</div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              ${owned ? `<button class="btn btn-sm ${active?'btn-green':'btn-gold'}" style="flex:1;" data-act="use">${active?'✅ Active Screen':'Switch Here'}</button>` : `<button class="btn btn-sm ${levelMet?'btn-gold':''}" style="flex:1;" data-act="unlock" ${!levelMet?'disabled':''}>${levelMet?`Build — ₹${fmt(s.cost)}`:`🔒 Unlocks at Lv ${s.reqLevel}`}</button>`}
+              <button class="btn btn-sm btn-cyan" data-act="preview">👁️ 3D Tour</button>
+            </div>`;
+          const u = card.querySelector('[data-act="use"]'); if (u) u.addEventListener('click', () => { ensureAudio(); sfx.tap(); selectOrPreviewScreen(s.id, false); });
+          const b = card.querySelector('[data-act="unlock"]'); if (b) b.addEventListener('click', () => { ensureAudio(); unlockScreen(s.id); });
+          card.querySelector('[data-act="preview"]').addEventListener('click', () => { ensureAudio(); sfx.tap(); selectOrPreviewScreen(s.id, true); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+          wrap.appendChild(card);
+        });
+      }
+
+      function renderMoviesTab() {
+        const mult = getOperatingScreen().priceMult;
+        const ownedList = document.getElementById('ownedMovieList');
+        const ownedCountEl = document.getElementById('ownedCountLabel');
+        ownedList.innerHTML = '';
+        ownedCountEl.textContent = `${state.ownedMovies.length} owned`;
+
+        if (state.ownedMovies.length === 0) {
+          ownedList.innerHTML = '<div style="font-size:12px; color:var(--muted); grid-column:1/-1; padding:6px 2px;">No prints purchased yet. Buy any print below to keep it forever and re-run for ₹0!</div>';
+        } else {
+          state.ownedMovies.forEach(id => {
+            const m = MOVIE_POOL.find(x => x.id === id);
+            if (!m) return;
+            const isBooked = state.bookedMovie && state.bookedMovie.id === m.id;
+            const card = document.createElement('div'); card.className = 'item-card' + (isBooked ? ' selected' : '');
+            card.innerHTML = `
+              <div>
+                <div class="item-head"><div class="item-name">✅ ${m.title}</div><span class="tag ${m.tag}">${m.genre}</span></div>
+                <div class="item-meta">⭐ ${m.hype.toFixed(1)} Buzz • Owned Print • Est. ${getDemandEstimate(m)}/${getOperatingScreen().seats} seats</div>
+              </div>
+              <button class="btn btn-sm ${isBooked?'btn-green':'btn-cyan'}" ${state.phase!=='SETUP'&&!isBooked?'disabled':''}>${isBooked?'✅ Selected':'▶️ Run Again (FREE)'}</button>`;
+            card.querySelector('button').addEventListener('click', () => { ensureAudio(); bookMovie(m.id); });
+            ownedList.appendChild(card);
+          });
+        }
+
+        const list = document.getElementById('movieList'); list.innerHTML = '';
+        state.movieChoices.forEach(m => {
+          const isBooked = state.bookedMovie && state.bookedMovie.id === m.id;
+          const isOwned = state.ownedMovies.includes(m.id);
+          const fee = Math.round(m.fee * mult);
+          const card = document.createElement('div'); card.className = 'item-card' + (isBooked ? ' selected' : '');
+          card.innerHTML = `
+            <div>
+              <div class="item-head"><div class="item-name">${m.title}</div><span class="tag ${m.tag}">${m.genre}</span></div>
+              <div class="item-meta">⭐ ${m.hype.toFixed(1)} Buzz • Est. ${getDemandEstimate(m)}/${getOperatingScreen().seats} seats • ${m.desc}</div>
+            </div>
+            <button class="btn btn-sm ${isBooked?'btn-green':isOwned?'btn-cyan':'btn-gold'}" ${state.phase!=='SETUP'&&!isBooked?'disabled':''}>${isBooked?'✅ Booked':isOwned?'▶️ Owned — Run Free':`Buy Print — ₹${fmt(fee)}`}</button>`;
+          card.querySelector('button').addEventListener('click', () => { ensureAudio(); bookMovie(m.id); });
+          list.appendChild(card);
+        });
+        document.getElementById('priceStall').textContent = `₹${state.prices.stall}`;
+        document.getElementById('priceGold').textContent = `₹${state.prices.gold}`;
+        document.getElementById('priceBalcony').textContent = `₹${state.prices.balcony}`;
+        const sample = state.bookedMovie || state.movieChoices[0];
+        const avg = Math.round(((state.prices.stall + state.prices.gold + state.prices.balcony) / 3) * mult);
+        document.getElementById('demandHint').textContent = sample ? `Effective avg ticket ₹${fmt(avg)} (${getOperatingScreen().format}) → Est. crowd: ~${getDemandEstimate(sample)} / ${getOperatingScreen().seats}` : '';
+      }
+
+      function renderSnacksTab() {
+        document.getElementById('snackOrderCount').textContent = `${state.snackOrders.length} waiting`;
+        const wrap = document.getElementById('orderChipList'); wrap.innerHTML = '';
+        if (!state.snackOrders.length) wrap.innerHTML = '<span style="font-size:12px; color:var(--muted);">No orders right now. Orders rush in during Interval!</span>';
+        else state.snackOrders.forEach(o => {
+          const chip = document.createElement('button'); chip.className = 'order-chip'; chip.textContent = `${o.emoji} ${o.name} (+₹${o.price - o.cost})`;
+          chip.addEventListener('click', () => { ensureAudio(); serveSnack(o.uid); }); wrap.appendChild(chip);
+        });
+        const menu = document.getElementById('snackMenuList'); menu.innerHTML = '';
+        SNACK_CATALOG.forEach(s => {
+          const unlocked = !!state.unlockedSnacks[s.id];
+          const card = document.createElement('div'); card.className = 'item-card' + (unlocked ? ' selected' : '');
+          card.innerHTML = `
+            <div class="item-head"><div><div class="item-name">${s.emoji} ${s.name}</div><div class="item-meta">Sell ₹${s.price} • Profit ₹${s.price - s.cost}</div></div><span class="tag ${unlocked?'tag-family':'tag-action'}">${unlocked?'Active':'Locked'}</span></div>
+            ${unlocked ? '<button class="btn btn-sm" disabled>On Menu</button>' : `<button class="btn btn-sm btn-gold">Unlock — ₹${fmt(s.unlockFee)}</button>`}`;
+          if (!unlocked) card.querySelector('button').addEventListener('click', () => {
+            ensureAudio(); if (state.cash < s.unlockFee) { toast(`Need ₹${fmt(s.unlockFee)}!`); sfx.alert(); return; }
+            state.cash -= s.unlockFee; state.unlockedSnacks[s.id] = true; addXP(40); sfx.coin(); addLog(`Unlocked snack: ${s.name}.`); saveGame(); renderUI();
+          });
+          menu.appendChild(card);
+        });
+      }
+
+      function renderUpgradesTab() {
+        const hallWrap = document.getElementById('hallUpgradesList'); hallWrap.innerHTML = '';
+        UPGRADE_DEFS.forEach(u => {
+          const cur = state.upgrades[u.id], next = u.levels[cur + 1], lvOk = next ? state.level >= next.reqLv : true;
+          const card = document.createElement('div'); card.className = 'item-card';
+          card.innerHTML = `
+            <div>
+              <div class="item-head"><div class="item-name">${u.icon} ${u.name}</div><span class="tag tag-comedy">Lv ${cur+1}/${u.levels.length}</span></div>
+              <div class="item-meta">Current: ${u.levels[cur].label}</div>
+              ${next ? `<div class="item-meta" style="color:${lvOk?'#86efac':'#fdba74'};">Next: ${next.label} (Req Lv ${next.reqLv})</div>` : '<div class="item-meta" style="color:#fde047;">Maxed Out!</div>'}
+            </div>
+            ${next ? `<button class="btn btn-sm ${lvOk?'btn-gold':''}" ${!lvOk?'disabled':''}>${lvOk?`Upgrade — ₹${fmt(next.cost)}`:`🔒 Requires Lv ${next.reqLv}`}</button>` : '<button class="btn btn-sm" disabled>✅ Max Level</button>'}`;
+          if (next && lvOk) card.querySelector('button').addEventListener('click', () => {
+            ensureAudio(); if (state.cash < next.cost) { toast(`Need ₹${fmt(next.cost)}!`); sfx.alert(); return; }
+            state.cash -= next.cost; state.upgrades[u.id] = cur + 1; addXP(60); sfx.cheer(); toast(`Upgraded ${u.name}!`); saveGame(); renderUI();
+          });
+          hallWrap.appendChild(card);
+        });
+        document.getElementById('dailyWageLabel').textContent = `₹${fmt(getDailyWages())} / day`;
+        const staffWrap = document.getElementById('staffList'); staffWrap.innerHTML = '';
+        STAFF_DEFS.forEach(s => {
+          const hired = !!state.staff[s.id];
+          const card = document.createElement('div'); card.className = 'item-card' + (hired ? ' selected' : '');
+          card.innerHTML = `
+            <div><div class="item-head"><div class="item-name">${s.icon} ${s.name}</div><span class="tag ${hired?'tag-family':'tag-action'}">${hired?'Hired':`₹${s.wage}/day`}</span></div><div class="item-meta">${s.desc}</div></div>
+            ${hired ? '<button class="btn btn-sm btn-danger">Dismiss</button>' : `<button class="btn btn-sm btn-gold">Hire — ₹${fmt(s.hireCost)}</button>`}`;
+          card.querySelector('button').addEventListener('click', () => {
+            ensureAudio();
+            if (hired) { state.staff[s.id] = false; toast(`Dismissed ${s.name}.`); }
+            else { if (state.cash < s.hireCost) { toast(`Need ₹${fmt(s.hireCost)}!`); sfx.alert(); return; } state.cash -= s.hireCost; state.staff[s.id] = true; addXP(45); sfx.coin(); toast(`Hired ${s.name}!`); }
+            saveGame(); renderUI();
+          });
+          staffWrap.appendChild(card);
+        });
+      }
+
+      function renderStatsTab() {
+        document.getElementById('statLifetimeRev').textContent = fmt(state.lifetimeRev);
+        document.getElementById('statPatrons').textContent = fmt(state.totalPatrons);
+        document.getElementById('statShows').textContent = fmt(state.showsCompleted);
+        document.getElementById('statHousefulls').textContent = fmt(state.housefulls);
+        document.getElementById('logList').innerHTML = state.logs.map(l => `<div class="log-item">${l}</div>`).join('');
+      }
+
+      function renderUI() { renderHUD(); renderButtons(); renderEventBanner(); renderHallTab(); renderScreensTab(); renderMoviesTab(); renderSnacksTab(); renderUpgradesTab(); renderStatsTab(); }
+
+      const DRAWER_TITLES = {
+        hall: '🏛️ Live Hall Dashboard',
+        screens: '🏟️ Screens & 5DX Formats',
+        movies: '🎞️ Movies & Purchased Prints',
+        snacks: '🍿 Interval Canteen',
+        upgrades: '🛠️ Upgrades & Staff',
+        stats: "👑 Owner's Box Office Ledger"
+      };
+      function closeDrawer() {
+        document.getElementById('drawerShell').classList.remove('show');
+        document.getElementById('drawerBackdrop').classList.remove('show');
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      }
+      function switchTab(tabName) {
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        const p = document.getElementById(`tab-${tabName}`), b = document.querySelector(`.nav-btn[data-tab="${tabName}"]`);
+        if (p) p.classList.add('active'); if (b) b.classList.add('active');
+        document.getElementById('drawerTitle').textContent = DRAWER_TITLES[tabName] || '🎬 Cinema Manager';
+        document.getElementById('drawerShell').classList.add('show');
+        document.getElementById('drawerBackdrop').classList.add('show');
+      }
+      document.getElementById('btnCloseDrawer').addEventListener('click', () => { ensureAudio(); sfx.tap(); closeDrawer(); });
+      document.getElementById('drawerBackdrop').addEventListener('click', () => { closeDrawer(); });
+
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => { ensureAudio(); sfx.tap(); switchTab(btn.dataset.tab); }));
+      document.querySelectorAll('.cam-btn[data-cam]').forEach(btn => btn.addEventListener('click', () => {
+        ensureAudio(); sfx.tap();
+        const mode = btn.dataset.cam;
+        if (mode === 'follow' || mode === 'pov') {
+          camMode = mode; camTargetPitch = mode === 'pov' ? 0.02 : -0.16;
+        } else if (mode === 'front') { camTargetYaw = 0; camTargetPitch = -0.05; }
+        else if (mode === 'back') { camTargetYaw = Math.PI; camTargetPitch = -0.05; }
+        else if (mode === 'left') { camTargetYaw = -Math.PI / 2; camTargetPitch = -0.05; }
+        else if (mode === 'right') { camTargetYaw = Math.PI / 2; camTargetPitch = -0.05; }
+        else if (mode === 'up') { camTargetPitch = 0.88; }
+        else if (mode === 'down') { camTargetPitch = -0.82; }
+        document.querySelectorAll('.cam-btn[data-cam]').forEach(b => b.classList.remove('active')); btn.classList.add('active');
+      }));
+
+      // Smooth 360° Analog Virtual Joystick (Touch + Mouse)
+      const joyZone = document.getElementById('joystickZone');
+      const joyKnob = document.getElementById('joystickKnob');
+      function updateJoystick(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+        const maxR = rect.width * 0.38;
+        let dx = clientX - cx, dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joy.x = dx / maxR;
+        joy.y = dy / maxR;
+      }
+      function resetJoystick() {
+        joy.active = false; joy.pointerId = null; joy.x = 0; joy.y = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      }
+      joyZone.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation(); ensureAudio();
+        joy.active = true; joy.pointerId = e.pointerId;
+        if (joyZone.setPointerCapture) { try { joyZone.setPointerCapture(e.pointerId); } catch (_) {} }
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointermove', e => {
+        if (!joy.active || e.pointerId !== joy.pointerId) return;
+        e.preventDefault(); e.stopPropagation();
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointerup', e => { if (e.pointerId === joy.pointerId) resetJoystick(); });
+      joyZone.addEventListener('pointercancel', resetJoystick);
+
+      // Horizontal Fullscreen + Orientation Lock button
+      document.getElementById('btnLandscape').addEventListener('click', () => {
+        ensureAudio(); sfx.tap();
+        const el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          el.requestFullscreen().then(() => {
+            if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+          }).catch(() => {});
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+      document.getElementById('btnDismissRotate').addEventListener('click', () => {
+        document.getElementById('rotateHint').classList.remove('active');
+      });
+
+      // Keyboard WASD / Arrow Keys walking
+      window.addEventListener('keydown', e => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') moveInput.fwd = true;
+        if (k === 's' || k === 'arrowdown') moveInput.back = true;
+        if (k === 'a' || k === 'arrowleft') moveInput.left = true;
+        if (k === 'd' || k === 'arrowright') moveInput.right = true;
+      });
+      window.addEventListener('keyup', e => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') moveInput.fwd = false;
+        if (k === 's' || k === 'arrowdown') moveInput.back = false;
+        if (k === 'a' || k === 'arrowleft') moveInput.left = false;
+        if (k === 'd' || k === 'arrowright') moveInput.right = false;
+      });
+
+      // Contextual room action button
+      document.getElementById('btnRoomAction').addEventListener('click', () => {
+        ensureAudio();
+        const btn = document.getElementById('btnRoomAction');
+        if (btn._action) btn._action();
+      });
+
+      // Quick-jump to rooms
+      const ROOM_SPOTS = {
+        entrance: { x: 0, z: 38.5, yaw: 0 },
+        tickets: { x: -9.5, z: 34.5, yaw: -Math.PI / 2 },
+        canteen: { x: 9.5, z: 34.5, yaw: Math.PI / 2 },
+        screen: { x: 0, z: 12.0, yaw: 0 },
+        staff: { x: -21.5, z: 27.0, yaw: -Math.PI / 2 },
+        owner: { x: 22.0, z: 27.0, yaw: Math.PI / 2 }
+      };
+      document.querySelectorAll('.jump-btn[data-jump]').forEach(btn => btn.addEventListener('click', () => {
+        ensureAudio(); sfx.tap();
+        const spot = ROOM_SPOTS[btn.dataset.jump];
+        if (!spot) return;
+        player.x = spot.x; player.z = spot.z; camTargetYaw = spot.yaw; camTargetPitch = -0.12;
+        detectPlayerRoom();
+      }));
+      document.getElementById('btnExitPreview').addEventListener('click', () => { ensureAudio(); sfx.tap(); previewScreenId = null; rebuildHall3D(state.activeScreenId); renderUI(); });
+
+      const threeEl = document.getElementById('threeContainer');
+      threeEl.addEventListener('pointerdown', e => { ensureAudio(); pointerDown = true; pointerMoved = false; pointerLastX = e.clientX; pointerLastY = e.clientY; });
+      window.addEventListener('pointermove', e => {
+        if (!pointerDown) return;
+        const dx = e.clientX - pointerLastX, dy = e.clientY - pointerLastY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) pointerMoved = true;
+        pointerLastX = e.clientX; pointerLastY = e.clientY;
+        camTargetYaw -= dx * 0.009;
+        camTargetPitch = clamp(camTargetPitch + dy * 0.007, -1.15, 1.15);
+      });
+      window.addEventListener('pointerup', () => {
+        if (pointerDown && !pointerMoved && state.started && !previewScreenId) {
+          if (state.phase === 'RUSH') sellTicketBatch(false);
+          else if (state.phase === 'CLEANUP') cleanOneSpot(false);
+          else if (state.phase === 'SHOW') { if (state.activeEvent && state.activeEvent.id === 'jam') state.activeEvent.actions[0].fn(); else triggerHype(); }
+          else if (state.phase === 'INTERVAL' && state.snackOrders.length > 0) serveSnack(state.snackOrders[0].uid, false);
+        }
+        pointerDown = false;
+      });
+
+      document.getElementById('btnPrimary').addEventListener('click', () => {
+        ensureAudio();
+        if (state.phase === 'SETUP') openTicketCounter();
+        else if (state.phase === 'INTERVAL') { state.phase = 'SHOW'; state.showProgress = 53; sfx.bell(); toast('💡 Hall lights dimming! Second half started!'); if (state.bookedMovie) setTimeout(() => sfx.playGenre(state.bookedMovie.genre), 500); renderUI(); }
+      });
+      document.getElementById('btnSellTicket').addEventListener('click', () => { ensureAudio(); sellTicketBatch(false); });
+      document.getElementById('btnClean').addEventListener('click', () => { ensureAudio(); cleanOneSpot(false); });
+      document.getElementById('btnHype').addEventListener('click', () => { ensureAudio(); triggerHype(); });
+      document.getElementById('btnRefreshMovies').addEventListener('click', () => {
+        ensureAudio(); if (state.phase !== 'SETUP') { toast('Wait for current show to finish.'); return; }
+        if (state.cash < 200) { toast('Need ₹200 for new prints!'); sfx.alert(); return; }
+        state.cash -= 200; generateMovieChoices(); sfx.tap(); toast('New movie prints arrived!'); saveGame(); renderUI();
+      });
+      document.querySelectorAll('[data-price]').forEach(btn => btn.addEventListener('click', () => {
+        ensureAudio(); state.prices[btn.dataset.price] = clamp(state.prices[btn.dataset.price] + parseInt(btn.dataset.delta, 10), 30, 500);
+        sfx.tap(); saveGame(); renderMoviesTab();
+      }));
+      function syncSoundUI() {
+        document.getElementById('btnMute').textContent = muted ? '🔇' : '🔊';
+      }
+      function setSoundEnabled(on) {
+        muted = !on;
+        if (!state.settings) state.settings = { soundOn: true, quality: '720p' };
+        state.settings.soundOn = on;
+        syncSoundUI();
+        saveGame();
+      }
+      function openSettingsModal() {
+        if (!state.settings) state.settings = { soundOn: !muted, quality: '720p' };
+        const q = state.settings.quality || '720p';
+        const on = !muted;
+        openModal('⚙️ Game Settings', `
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">🔊 Game &amp; Hall Sound</div>
+              <div class="setting-sub">Movie genre SFX, crowd, seeti &amp; alerts</div>
+            </div>
+            <div class="seg-group">
+              <button type="button" id="setSoundOn" class="seg-btn ${on ? 'active' : ''}">ON</button>
+              <button type="button" id="setSoundOff" class="seg-btn ${!on ? 'active' : ''}">OFF</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">📺 Game Quality</div>
+              <div class="setting-sub">720p Smooth • 1080p Full HD Sharpness</div>
+            </div>
+            <div class="seg-group">
+              <button type="button" id="setQ720" class="seg-btn ${q === '720p' ? 'active' : ''}">720p</button>
+              <button type="button" id="setQ1080" class="seg-btn ${q === '1080p' ? 'active' : ''}">1080p</button>
+            </div>
+          </div>
+        `, [{ label: 'Done', cls: 'btn-gold' }]);
+
+        const bOn = document.getElementById('setSoundOn'), bOff = document.getElementById('setSoundOff');
+        const b720 = document.getElementById('setQ720'), b1080 = document.getElementById('setQ1080');
+        bOn.addEventListener('click', () => {
+          ensureAudio(); setSoundEnabled(true); sfx.tap();
+          bOn.classList.add('active'); bOff.classList.remove('active');
+          toast('🔊 Sound turned ON');
+        });
+        bOff.addEventListener('click', () => {
+          setSoundEnabled(false);
+          bOff.classList.add('active'); bOn.classList.remove('active');
+          toast('🔇 Sound turned OFF');
+        });
+        b720.addEventListener('click', () => {
+          ensureAudio(); sfx.tap();
+          state.settings.quality = '720p'; saveGame();
+          b720.classList.add('active'); b1080.classList.remove('active');
+          applyQualitySettings(true);
+        });
+        b1080.addEventListener('click', () => {
+          ensureAudio(); sfx.tap();
+          state.settings.quality = '1080p'; saveGame();
+          b1080.classList.add('active'); b720.classList.remove('active');
+          applyQualitySettings(true);
+        });
+      }
+      document.getElementById('btnMute').addEventListener('click', () => { ensureAudio(); setSoundEnabled(muted); if (!muted) sfx.tap(); });
+      document.getElementById('btnSettings').addEventListener('click', () => { ensureAudio(); sfx.tap(); openSettingsModal(); });
+      document.getElementById('btnReset').addEventListener('click', () => {
+        ensureAudio();
+        openModal('Reset 3D Cinema Hall?', '<p style="font-size:13px; color:var(--muted);">Resets progress to Level 1, Screen 1 (300 seats), and ₹3,500.</p>', [
+          { label: 'Cancel', cls: '' },
+          { label: 'Reset Game', cls: 'btn-danger', onClick: () => { const n = state.hallName; state = createInitialState(n); state.started = true; previewScreenId = null; generateMovieChoices(); rebuildHall3D('classic'); saveGame(); renderUI(); toast('Fresh start at Level 1!'); } }
+        ]);
+      });
+      document.getElementById('btnStartNew').addEventListener('click', () => {
+        ensureAudio(); const n = document.getElementById('hallNameInput').value.trim(); if (n) state.hallName = n;
+        state.started = true; if (!state.movieChoices.length) generateMovieChoices();
+        document.getElementById('startScreen').classList.add('hidden'); sfx.bell(); saveGame(); resizeThree(); renderUI();
+      });
+
+      window.addEventListener('resize', resizeThree);
+      window.onload = () => {
+        if (loadGame()) {
+          document.getElementById('hallNameInput').value = state.hallName;
+          document.getElementById('resumeHint').textContent = `Saved: Lv ${state.level} • Day ${state.day} • ₹${fmt(state.cash)}`;
+          document.getElementById('btnStartNew').textContent = '▶️ Continue 3D Cinema Hall';
+        } else generateMovieChoices();
+        syncSoundUI(); initThree(); renderUI(); lastTime = performance.now(); requestAnimationFrame(mainLoop);
+        if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(() => {}); }
+      };
+    })();
+  </script>
+</body>
+</html>
